@@ -24,7 +24,7 @@
 // only be rejected by `type-enum-any-case`, which exists nowhere else.
 
 import { execFileSync, execFile } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
@@ -44,8 +44,19 @@ const NPM = WIN ? "npm.cmd" : "npm";
 const run = (cmd, args, cwd) =>
   execFileSync(cmd, args, { cwd, stdio: "pipe", encoding: "utf8", shell: WIN });
 
+// The scratch project installs what every other install here does: the versions
+// package-lock.json holds, nothing published in the last week, and no package's
+// install script run. It sits outside this repository, so neither the lockfile nor
+// .npmrc reaches it, and each is said here instead. npm only warns about an
+// unreviewed install script for now, so scripts are switched off rather than left to
+// the allowlist.
+const locked = (name) =>
+  JSON.parse(readFileSync(join(REPO, "package-lock.json"), "utf8")).packages[
+    `node_modules/${name}`
+  ].version;
+
 before(() => {
-  // Pack the repository as published.
+  // Pack the repository as published, and as the release packs it: with scripts off.
   //
   // Note for anyone tightening this later: `files` is NOT what keeps index.mjs in
   // the tarball. npm always includes the target of `main`/`exports`, plus
@@ -53,13 +64,21 @@ before(() => {
   // with `files: ["README.md"]` and finding index.mjs in the archive regardless.
   // So this suite does not detect a wrong `files` list, and saying otherwise would
   // be a claim nothing here checks.
-  run(NPM, ["pack", "--pack-destination", work], REPO);
+  run(NPM, ["pack", "--ignore-scripts", "--pack-destination", work], REPO);
   const tarball = readdirSync(work).find((f) => f.endsWith(".tgz"));
   assert.ok(tarball, "npm pack produced no tarball");
 
+  const preset = "conventional-changelog-conventionalcommits";
   writeFileSync(
     join(work, "package.json"),
-    JSON.stringify({ name: "scratch-consumer", private: true, type: "module" }),
+    JSON.stringify({
+      name: "scratch-consumer",
+      private: true,
+      type: "module",
+      // An override sets the version of a package the tree already holds and adds
+      // none, so the preset is held at the locked version without being brought in.
+      overrides: { [preset]: locked(preset) },
+    }),
   );
   // The parser preset is deliberately NOT named here. npm installs peerDependencies
   // automatically, so leaving it out makes package.json's peer declaration
@@ -69,7 +88,10 @@ before(() => {
   // Naming it explicitly — the obvious way to write this — made the suite pass with
   // peerDependencies deleted entirely. Measured, and the reason it is written this
   // way round.
-  run(NPM, ["install", "--no-audit", "--no-fund", `./${tarball}`, "@commitlint/cli@^21"], work);
+  run(NPM, [
+    "install", "--no-audit", "--no-fund", "--ignore-scripts", "--min-release-age=7",
+    `./${tarball}`, `@commitlint/cli@${locked("@commitlint/cli")}`,
+  ], work);
 }, { timeout: 180_000 });
 
 function lint(message, extendsName) {
