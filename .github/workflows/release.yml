@@ -123,7 +123,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -245,7 +245,7 @@ jobs:
 
       # The Node and so the npm that pack the tarball are the ones .nvmrc names:
       # npm pack is byte for byte repeatable only by the same npm.
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
 
@@ -307,7 +307,7 @@ jobs:
       attestations: write
       artifact-metadata: write
     steps:
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           # No checkout here, so the version is named rather than read from .nvmrc.
           # Trusted publishing needs npm 11.5.1 or later; Node 24.22.0 ships 11.19.1.
