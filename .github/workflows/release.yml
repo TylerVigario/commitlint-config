@@ -23,9 +23,10 @@ name: Release
 #            written in, and computes the tree that record commit will have.
 #   publish  skipped on a dry run. Has GitHub construct the record commit without
 #            moving main, publishes the tarball to npm while main is still the
-#            gated commit, then moves main to the record, tags it, and makes the
-#            GitHub release. A branch that moved during the run stops it before
-#            npm is touched, with nothing written but an unreferenced commit.
+#            gated commit, then moves main to the record and tags it, both or
+#            neither, and makes the GitHub release. A branch that moved during the
+#            run stops it before npm is touched, with nothing written but an
+#            unreferenced commit.
 #
 # A RELEASE LEFT HALF-DONE IS FINISHED, NEVER INFERRED. Dispatch again, whatever
 # has merged since: decide looks from the last version tag for a tag npm has and
@@ -431,13 +432,38 @@ jobs:
             exit 1
           fi
 
-      - name: Move main to the record
+      - name: Move main to the record, and tag it
         if: needs.decide.outputs.mode == 'release'
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          SOURCE: ${{ needs.decide.outputs.source }}
+          TAG: ${{ needs.decide.outputs.tag }}
           OID: ${{ steps.record.outputs.oid }}
         run: |
           set -euo pipefail
+          # Both or neither: main from the gated commit to the record, and the tag,
+          # which must not exist yet, onto the record. Apart, a run could stop
+          # between them, and once a workflow file has changed on main GitHub refuses
+          # this App a tag on the older record: that takes the workflows permission,
+          # which it does not have.
+          none=0000000000000000000000000000000000000000
+          repository=$(gh api "repos/$GITHUB_REPOSITORY" --jq .node_id)
+          if jq -n --arg id "$repository" --arg none "$none" --arg from "$SOURCE" \
+               --arg to "$OID" --arg tag "refs/tags/$TAG" '{
+                 query: "mutation($id: ID!, $refs: [RefUpdate!]!) {
+                   updateRefs(input: {repositoryId: $id, refUpdates: $refs}) { clientMutationId }
+                 }",
+                 variables: {id: $id, refs: [
+                   {name: "refs/heads/main", beforeOid: $from, afterOid: $to},
+                   {name: $tag, beforeOid: $none, afterOid: $to}
+                 ]}
+               }' | gh api graphql --input - > /dev/null; then
+            echo "main and $TAG -> $OID"
+            exit 0
+          fi
+          # npm has the release by now, so a refusal of the pair does not end the run:
+          # main moves alone here, and the next step tags it.
+          echo "::warning::GitHub did not move main and $TAG together. Moving main first, then tagging."
           # force=false: a fast-forward or nothing.
           if ! gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/main" \
                -f sha="$OID" -F force=false > /dev/null; then
@@ -446,6 +472,8 @@ jobs:
           fi
           echo "main -> $OID"
 
+      # A finishing run may find the record without its tag. Otherwise the step above
+      # has made it, and this one confirms where it is.
       - name: Tag the record
         id: tag
         env:
@@ -460,7 +488,10 @@ jobs:
           at=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" \
             --jq ".[] | select(.ref == \"refs/tags/$TAG\") | .object.sha")
           if [ -z "$at" ]; then
-            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$OID" > /dev/null
+            if ! gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$OID" > /dev/null; then
+              echo "::error::GitHub refused $TAG on $OID. Dispatch again. If a workflow file has changed on main since that commit, the App may not tag it: an administrator creates the tag there first."
+              exit 1
+            fi
             echo "tagged $TAG -> $OID"
           elif [ "$at" = "$OID" ]; then
             echo "$TAG is already on $OID"
