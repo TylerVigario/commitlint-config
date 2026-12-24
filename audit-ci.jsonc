@@ -1,0 +1,12 @@
+// The "Dependencies audit" job in .github/workflows/ci.yml runs audit-ci over
+// `npm audit` and fails on every known vulnerability in the lockfile, whatever
+// its severity. npm audit cannot set an advisory aside, so an exception lives
+// here: the advisory's id, why the code it affects is not reached by this
+// repository, and an expiry at most three months out. Once the date passes, the
+// advisory fails the job again, and the exception is checked again or dropped.
+// Its Dependabot alert is dismissed with the same reason.
+{
+  "$schema": "https://github.com/IBM/audit-ci/raw/main/docs/schema.json",
+  "low": true,
+  "allowlist": []
+}

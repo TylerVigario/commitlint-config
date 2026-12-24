@@ -6,6 +6,9 @@ name: CI
 #                              config on disk.
 #   Consumer install resolves  the same package, packed and installed, reached by
 #                              the name a consumer writes.
+#   Dependencies audit         no known vulnerability in package-lock.json, whatever
+#                              its severity, unless audit-ci.jsonc sets it aside
+#                              with a reason and an expiry.
 #   Lockfile verifies          every workflow is recorded in actions.lock, and each
 #                              locked commit still verifies upstream.
 #
@@ -35,6 +38,10 @@ name: CI
 # scoped-name resolution entirely. Those break every consumer at once and cannot
 # fail against a path. Both were proven to be live by deleting them and watching
 # the suite go red; the notes are in the test file.
+#
+# WHY THE AUDIT READS THE WHOLE LOCKFILE. An advisory is published against a version
+# already installed, so it appears in no pull request's diff. The first one opened
+# after it lands waits until it is answered: fixed, or set aside in audit-ci.jsonc.
 #
 # WHY THE LOCKFILE HAS A JOB. The workflow-lockfile policy refuses to start any
 # workflow actions.lock does not record, and the refused run ends as a startup
@@ -106,6 +113,22 @@ jobs:
       - name: Pack, install and lint through the installed package
         run: node --test test/consumer-install.test.mjs
 
+  audit:
+    name: Dependencies audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .nvmrc
+      # audit-ci reads the lockfile alone, so nothing is installed and no
+      # dependency's install script runs ahead of the audit. It comes through
+      # npx at an exact version for the same reason.
+      - run: npx --yes audit-ci@7.1.1 --config ./audit-ci.jsonc
+
   lockfile:
     name: Lockfile verifies
     runs-on: ubuntu-latest
@@ -117,6 +140,6 @@ jobs:
         with:
           persist-credentials: false
       - name: Install the lock tool
-        run: gh extension install github/gh-actions-lock --pin v0.4.1
+        run: gh extension install github/gh-actions-lock --pin v0.5.1
       - name: Verify the lockfile
         run: gh actions-lock --verify
