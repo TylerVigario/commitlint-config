@@ -39,9 +39,22 @@ the package, installs the tarball into a scratch project and lints through it,
 because `exports`, `main` and the peer dependency are only reached that way. CI
 runs both on Linux and on Windows.
 
-Testing a change from another repository: install the packed tarball, not a path
-— `npm install ../commitlint-config` makes a symlink, and resolution then starts
-in this checkout. The README's *Packaging* section has the detail.
+## Trying a change in another project
+
+Install the packed tarball, not the folder:
+
+```bash
+npm pack
+cd ../your-project
+npm install --save-dev ../commitlint-config/tylervigario-commitlint-config-<version>.tgz
+```
+
+`npm install ../commitlint-config` and `npm link` make a symlink to this checkout.
+commitlint resolves what a config needs from the config's real folder, so it looks for
+the parser preset here and not in your project, and without a `node_modules` here every
+message fails with `Cannot find module "conventional-changelog-conventionalcommits"`.
+The preset is a peer dependency for the same reason: a normal install puts this package
+inside the project's own `node_modules`, where the project's copy is found.
 
 ## Shaping a change
 
@@ -69,4 +82,5 @@ in this checkout. The README's *Packaging* section has the detail.
   `min-release-age-exclude` for that one install. No dependency runs an install
   script, and every install here runs with scripts off.
 - **Releases are not made by pull request.** The Release workflow records the
-  version and tags it; see the README's *Releases* section.
+  version and tags it; see the header of
+  [`release.yml`](.github/workflows/release.yml).
