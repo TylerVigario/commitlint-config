@@ -27,10 +27,13 @@ name: Release
 #            GitHub release. A branch that moved during the run stops it before
 #            npm is touched, with nothing written but an unreferenced commit.
 #
-# A RELEASE LEFT HALF-DONE IS FINISHED, NEVER INFERRED. Dispatch again. Each write
-# in publish checks for itself first: npm already holding this version is accepted
-# only if its tarball is byte for byte the one built here; main already at the
-# record, or the tag already on it, is passed over; anything else stops the run.
+# A RELEASE LEFT HALF-DONE IS FINISHED, NEVER INFERRED. Dispatch again, whatever
+# has merged since: decide looks from the last version tag for a tag npm has and
+# GitHub has no release for, and for a record with no tag, and finishes that version
+# from the commit it was recorded on. Each write in publish checks for itself first:
+# npm already holding this version is accepted only if its tarball is byte for byte
+# the one built here; main already at the record, or the tag already on it, is
+# passed over; anything else stops the run.
 #
 # NO PACKAGE CODE RUNS WHERE A CREDENTIAL DOES. git-cliff is an npm package, so it
 # runs in decide, which holds none, and hands on the files it wrote. build packs
@@ -152,24 +155,48 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          # With nothing bump-worthy since the last tag, git-cliff answers with
-          # that tag, whatever step was asked for.
-          next=$(npx --no-install git-cliff --config cliff.toml --bumped-version --bump "$BUMP" 2>/dev/null)
-          [ -n "$next" ] || { echo "::error::git-cliff derived no version"; exit 1; }
-          if git ls-remote --exit-code --tags origin "refs/tags/$next" > /dev/null; then
-            if gh release view "$next" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+          # Whether npm has a version. Only a yes or a no is an answer.
+          on_npm() {
+            local code
+            code=$(curl -sS -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/${PACKAGE/\//%2f}/$1") || true
+            case "$code" in
+              200) return 0 ;;
+              404) return 1 ;;
+              *) echo "::error::npm answered '$code' when asked for $PACKAGE@$1"; exit 1 ;;
+            esac
+          }
+          # A release left half-done is found before a new one is decided, however
+          # much has merged since it stopped. Both searches start from the last
+          # version tag on main.
+          last=$(git tag --merged HEAD --list 'v*' --sort=-v:refname \
+            | grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' | head -n 1 || true)
+          # The newest record commit on main since that tag, as "<sha> <tag>".
+          record=$(git log --first-parent --format='%H %s' ${last:+"$last..HEAD"} \
+            | awk '!found && NF == 3 && $2 == "chore(release):" && $3 ~ /^v[0-9]+\.[0-9]+\.[0-9]+$/ {
+                print $1, $3; found = 1 }')
+          if [ -n "$last" ] && ! gh release view "$last" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 \
+             && on_npm "${last#v}"; then
+            # Tagged, on npm and with no GitHub release: a run that stopped after the
+            # tag. v0.4.0 and earlier were tagged before this workflow published to
+            # npm or made releases, so npm not having them is what tells them apart.
+            mode=finish
+            next=$last
+            source=$(git rev-parse "refs/tags/$last^{commit}")
+          elif [ -n "$record" ]; then
+            # The record is on main and its tag is not: a run that stopped between.
+            # Pack checks the record holds this version before anything is written.
+            mode=finish
+            read -r source next <<< "$record"
+          else
+            # With nothing bump-worthy since the last tag, git-cliff answers with
+            # that tag, whatever step was asked for.
+            next=$(npx --no-install git-cliff --config cliff.toml --bumped-version --bump "$BUMP" 2>/dev/null)
+            [ -n "$next" ] || { echo "::error::git-cliff derived no version"; exit 1; }
+            if [ "$next" = "$last" ]; then
               echo "mode=none" >> "$GITHUB_OUTPUT"
-              echo "$next is tagged and released. Nothing to release."
+              echo "Nothing since $next to release."
               exit 0
             fi
-            # Tagged with no GitHub release: a run that stopped after the tag.
-            mode=finish
-            source=$(git rev-parse "refs/tags/$next^{commit}")
-          elif [ "$(git log -1 --format=%s HEAD)" = "chore(release): $next" ]; then
-            # The record is on main and the tag is not: a run that stopped between.
-            mode=finish
-            source=$(git rev-parse HEAD)
-          else
             mode=release
             source=$GITHUB_SHA
           fi
@@ -186,16 +213,19 @@ jobs:
         env:
           TAG: ${{ steps.decide.outputs.tag }}
           MODE: ${{ steps.decide.outputs.mode }}
+          SOURCE: ${{ steps.decide.outputs.source }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/decided"
           if [ "$MODE" = release ]; then
             npx --no-install git-cliff --config cliff.toml --tag "$TAG" --output "$RUNNER_TEMP/decided/CHANGELOG.md"
             npx --no-install git-cliff --config cliff.toml --unreleased --tag "$TAG" --strip all > "$RUNNER_TEMP/decided/notes.md"
-          elif git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null; then
-            npx --no-install git-cliff --config cliff.toml --latest --strip all > "$RUNNER_TEMP/decided/notes.md"
           else
-            npx --no-install git-cliff --config cliff.toml --unreleased --tag "$TAG" --strip all > "$RUNNER_TEMP/decided/notes.md"
+            # Finishing: the notes cover the commits up to the record and none
+            # merged after it. A tag made here stays in this checkout, which holds
+            # no credential to push it.
+            git rev-parse -q --verify "refs/tags/$TAG" > /dev/null || git tag "$TAG" "$SOURCE"
+            npx --no-install git-cliff --config cliff.toml --latest --strip all > "$RUNNER_TEMP/decided/notes.md"
           fi
           {
             echo "## $TAG, as it will be released"
@@ -423,7 +453,11 @@ jobs:
           OID: ${{ steps.record.outputs.oid || needs.decide.outputs.source }}
         run: |
           set -euo pipefail
-          at=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha 2> /dev/null || true)
+          # matching-refs answers an absent tag with an empty list, so an empty
+          # answer is no tag and a failed request stops the run. gh api prints a
+          # 404's body on stdout, so the single-ref endpoint cannot tell them apart.
+          at=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" \
+            --jq ".[] | select(.ref == \"refs/tags/$TAG\") | .object.sha")
           if [ -z "$at" ]; then
             gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$OID" > /dev/null
             echo "tagged $TAG -> $OID"
