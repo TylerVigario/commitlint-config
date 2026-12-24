@@ -180,9 +180,17 @@ Every version is published to npm by this repository's
 [Release workflow](.github/workflows/release.yml), with provenance. In a project that uses
 it, npm can check the signatures and provenance of everything installed:
 
-```bash
-npm audit signatures
+```console
+$ npm audit signatures
+audited 72 packages in 1s
+
+72 packages have verified registry signatures
+
+19 packages have verified attestations
 ```
+
+The numbers are your project's own. A package that fails is named, and the command exits
+with an error.
 
 The [GitHub release](https://github.com/TylerVigario/commitlint-config/releases) carries
 the same tarball. To check a copy you downloaded from there:
@@ -196,8 +204,10 @@ gh attestation verify tylervigario-commitlint-config-<version>.tgz \
 gh release verify v<version> --repo TylerVigario/commitlint-config
 ```
 
-The first checks that the tarball was built by that workflow on `main`. The second checks
-the release itself: its tag, its commit and its files.
+The first checks that the tarball was built by that workflow on `main`. In a terminal, a
+pass prints `✓ Verification succeeded!`; in a script it prints nothing and exits 0. The
+second checks the release itself, its tag, its commit and its files, and a pass prints
+`✓ Release v<version> verified!`.
 
 ## Versions
 

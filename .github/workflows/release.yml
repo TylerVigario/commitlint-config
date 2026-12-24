@@ -74,10 +74,11 @@ name: Release
 #      GitHub Actions, TylerVigario/commitlint-config, workflow `release.yml`,
 #      environment `release`, allowed to publish directly; and publishing access
 #      that disallows tokens. npm sets a trusted publisher from the package's own
-#      settings, so the package was brought into being by staging it by hand
-#      (`npm stage publish`, then `npm stage reject` with 2FA), which leaves only
-#      npm's placeholder, 0.0.0-stage. No token is ever made. A trusted publisher
-#      that sees no publish within two days of being added expires.
+#      settings, so the package was brought into being by hand: an empty 0.0.0 was
+#      staged (`npm stage publish`) and approved with 2FA. Rejecting it instead
+#      leaves no package at all, npm's own placeholder included. No token is ever
+#      made. A trusted publisher that sees no publish within two days of being
+#      added expires.
 #
 # A dry run needs none of that: decide, the gate and build run, and the entry goes
 # to the run summary. Nothing is written anywhere.
