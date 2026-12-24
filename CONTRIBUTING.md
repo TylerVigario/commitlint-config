@@ -52,6 +52,10 @@ in this checkout. The README's *Packaging* section has the detail.
   clause of the contract in `index.mjs` has an assertion in
   `test/config-behaves.test.mjs`; a new clause without one can be rewritten later
   without anything noticing.
+- **A known vulnerability stops every pull request**, whatever its severity and whoever
+  brought it in. `Dependencies audit` names it. Update the package, usually with
+  `npm update`, or set the advisory aside in [`audit-ci.jsonc`](audit-ci.jsonc) with the
+  reason it is not reached here and a date at most three months out.
 - **Every workflow is recorded in `.github/workflows/actions.lock`**, which holds
   the commit each action resolves to. A workflow added or changed is locked in the
   same commit, with GitHub's `gh actions-lock` extension, and actions are named by

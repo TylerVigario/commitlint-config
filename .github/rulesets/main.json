@@ -55,6 +55,9 @@
             "context": "Consumer install resolves (windows)"
           },
           {
+            "context": "Dependencies audit"
+          },
+          {
             "context": "Lockfile verifies"
           }
         ]

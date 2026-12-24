@@ -47,6 +47,7 @@ sees them.
 | `Config behaves (windows)` | `ci.yml` | the same, on the platform where the harness assumptions hide |
 | `Consumer install resolves (linux)` | `ci.yml` | the packed package, installed, reached by the name a consumer writes |
 | `Consumer install resolves (windows)` | `ci.yml` | the same, on the platform where the harness assumptions hide |
+| `Dependencies audit` | `ci.yml` | no known vulnerability in `package-lock.json` that `audit-ci.jsonc` does not set aside |
 | `Lockfile verifies` | `ci.yml` | every workflow is recorded in `actions.lock`, and each locked commit verifies upstream |
 
 These are **job names**, taken from each job's `name:` field. The two `ci.yml` jobs
