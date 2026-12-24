@@ -1,7 +1,32 @@
 # @tylervigario/commitlint-config
 
-Conventional Commits, without `@commitlint/config-conventional`'s house style — and
-with a type enum that obeys the specification.
+[![CI](https://github.com/TylerVigario/commitlint-config/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/TylerVigario/commitlint-config/actions/workflows/ci.yml?query=branch%3Amain)
+[![npm version](https://img.shields.io/npm/v/%40tylervigario%2Fcommitlint-config)](https://www.npmjs.com/package/@tylervigario/commitlint-config)
+[![npm provenance](https://img.shields.io/badge/npm-provenance-blue)](#verifying-a-release)
+[![Licence](https://img.shields.io/github/license/TylerVigario/commitlint-config)](LICENSE)
+
+A [commitlint](https://commitlint.js.org) config that holds commit messages to the
+[Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) specification, and
+adds no style rules of its own.
+
+- **No house style.** Capital letters, long lines and full stops all pass. The
+  specification has no rule against them.
+- **Your own types.** `feat` and `fix` always work. The other nine are defaults you can
+  replace.
+- **Types in any case.** `Feat:` and `feat:` are the same type, as the specification
+  requires.
+- **Reverts a changelog can read.** GitHub's `Revert "…"` titles are refused, because
+  changelog tools skip them.
+
+## Quick start
+
+Install it with commitlint and its parser preset:
+
+```bash
+npm install --save-dev @commitlint/cli conventional-changelog-conventionalcommits @tylervigario/commitlint-config
+```
+
+Add a `.commitlintrc.json`:
 
 ```json
 {
@@ -9,207 +34,182 @@ with a type enum that obeys the specification.
 }
 ```
 
-Three lines of JSON is the whole consumer config — the rules and the plugin live here.
+Try it:
 
-### On the shorthand
+```console
+$ echo "add login" | npx commitlint
+⧗   --- input ---
+add login
+✖   type may not be empty [type-empty]
+✖   subject may not be empty [subject-empty]
 
-`extends: ["@tylervigario"]` also works. commitlint appends `commitlint-config` to a bare scope,
-the same way eslint does, so it resolves to this package. Both forms are asserted by the
-`Consumer install resolves` job, against the packed tarball installed into a scratch
-project — so this paragraph fails CI rather than going quietly stale.
-
-The full name is used throughout anyway, for one reason worth knowing before choosing the
-shorter one. commitlint tries the modern prefix first and a **legacy** one last, so when
-the package is simply *not installed*, the shorthand reports the candidate it gave up on:
-
-```
-extends: ["@tylervigario"]                     Cannot find module "@tylervigario/conventional-changelog-lint-config"
-extends: ["@tylervigario/commitlint-config"]   Cannot find module "@tylervigario/commitlint-config"
+✖   found 2 problems, 0 warnings
 ```
 
-The first names a package that has never existed, and reads as though the shorthand were
-wrong. It is not — that error means `npm install` has not run. The second names the
-package you meant. Same failure, and only one of them points at it.
+`echo "feat: add login" | npx commitlint` prints nothing, which is a pass.
 
-## Install
+**Requirements:** commitlint 20 or later. commitlint 19 cannot read the `!` in `feat!:`
+with the parser presets this config supports, so it refuses every breaking change marked
+that way.
 
-From npm:
+## Compared with config-conventional
+
+[`@commitlint/config-conventional`](https://www.npmjs.com/package/@commitlint/config-conventional)
+is the config most projects start from. The two agree on what a conventional commit is and
+differ on the rest:
+
+| Commit message | config-conventional | This config |
+| --- | --- | --- |
+| `feat: add login` | ✅ | ✅ |
+| `feat: Add Login` | ❌ `subject-case` | ✅ |
+| `feat: add login.` | ❌ `subject-full-stop` | ✅ |
+| `Feat: add login` | ❌ `type-case`, `type-enum` | ✅ |
+| a header over 100 characters | ❌ `header-max-length` | ✅ |
+| a body line over 100 characters | ❌ `body-max-line-length` | ✅ |
+| `Revert "feat: add login"` | ✅ unchecked | ❌ `type-empty`, `subject-empty` |
+| `add login` | ❌ `type-empty`, `subject-empty` | ❌ `type-empty`, `subject-empty` |
+
+If you want your commits to look alike as well as parse alike, config-conventional is the
+better choice.
+
+## Choosing your types
+
+These types are accepted by default: `feat`, `fix`, `build`, `chore`, `ci`, `docs`,
+`perf`, `refactor`, `revert`, `style` and `test`.
+
+Set `type-enum-any-case` to replace all of them but `feat` and `fix`, which can't be
+removed:
+
+```json
+{
+  "extends": ["@tylervigario/commitlint-config"],
+  "rules": {
+    "type-enum-any-case": [2, "always", ["deploy", "migrate"]]
+  }
+}
+```
+
+This accepts `feat`, `fix`, `deploy` and `migrate`, and refuses `docs`. An empty list
+accepts `feat` and `fix` alone.
+
+commitlint's own rules work beside it. To cap the header at 72 characters, for example, add
+`"header-max-length": [2, "always", 72]` to `rules`.
+
+## Running it
+
+### On every commit
+
+With [Husky](https://typicode.github.io/husky/), put this in `.husky/commit-msg`:
 
 ```bash
-npm install --save-dev @commitlint/cli conventional-changelog-conventionalcommits @tylervigario/commitlint-config
+npx --no-install commitlint --edit "$1"
 ```
 
-`conventional-changelog-conventionalcommits` is a **peer** dependency — the parser preset,
-which is the only thing this needs from that side of the ecosystem. The consumer decides
-its version.
+### On pull request titles
 
-`@commitlint/config-conventional` is **not** required and is no longer extended. From
-0.3.0 this declares the parser preset directly rather than inheriting twelve rules and
-disabling eight of them.
+A squash merge can make the pull request's title the commit message, so the title is what
+to check. In a GitHub Actions job, after the step that installs your dependencies:
 
-## What it enforces
-
-Two things, and deliberately little else.
-
-**`feat` and `fix` are a floor.** They are the only types the specification gives
-behaviour to — MINOR and PATCH, with `!` for MAJOR — and the only strings anything
-downstream reads. A consumer cannot remove them; the rule unions them in on every
-evaluation.
-
-**Everything else is a replaceable starter.** The reference implementation's
-remaining nine ship as a default. A repository may swap the whole set for types its own domain warrants.
-
-```js
-// inherit the starter
-export default { extends: ["@tylervigario/commitlint-config"] };
-
-// replace it — feat and fix survive regardless
-export default {
-  extends: ["@tylervigario/commitlint-config"],
-  rules: { "type-enum-any-case": [2, "always", ["deploy", "migrate"]] },
-};
-
-// the floor and nothing else
-export default {
-  extends: ["@tylervigario/commitlint-config"],
-  rules: { "type-enum-any-case": [2, "always", []] },
-};
+```yaml
+- name: Check the pull request title
+  env:
+    TITLE: ${{ github.event.pull_request.title }}
+  run: printf '%s\n' "$TITLE" | npx --no-install commitlint --verbose
 ```
 
-## What passes unchecked
+Pass the title through `env`, as here. Written straight into `run`, a title could run
+commands of its own. Add `edited` to the types of the `pull_request` trigger, so that a
+changed title is checked again.
 
-Only what git writes on a branch: its merge commits (`Merge branch 'main' into feat-x`)
-and the commits `--fixup`, `--squash` and `--fixup=amend:` make. A commit-msg hook meets
-these every day, and under squash merging none of them reaches the default branch.
+## What it checks
 
-commitlint's own list passes more, and this config checks the rest. GitHub's revert
-button titles its pull request `Revert "feat: add login"`; squashed under that title it
-lands as a commit git-cliff and cocogitto both skip, and the changelog goes on listing
-the feature it removed. Here that title is refused, and `revert: feat: add login` is
-accepted. The same goes for `Reapply "…"`, the forge's merge messages and a bare version.
+| Rule | Refuses |
+| --- | --- |
+| `type-empty` | a message with no type |
+| `subject-empty` | a message with no description |
+| `type-enum-any-case` | a type that isn't on your list, whatever its case |
+| `header-trim` | a header that starts or ends with a space |
 
-A pull request titled `Merge branch …` or `fixup! …` still passes. Nobody titles one that
-way, and it is the price of a hook that works. A repository that wants commitlint's
-whole list back sets `defaultIgnores: true` in its own config.
+Messages git writes on a branch pass unchecked: its merge commits
+(`Merge branch 'main' into login`), and the commits that `--fixup` and `--squash` make. A
+commit hook meets these every day.
 
-## Why the set beyond the two is open
+commitlint ignores more by default. This config checks the rest: `Revert "…"`,
+`Reapply "…"`, the merge messages a forge writes, and a bare version number. GitHub's
+revert button titles its pull request `Revert "feat: add login"`. Squashed under that
+title, it becomes a commit that git-cliff and cocogitto both skip, and the changelog goes
+on listing the feature that was removed. Write `revert: feat: add login` instead. To get
+commitlint's whole list back, set `defaultIgnores` to `true`.
 
-The specification defines behaviour for `feat` and `fix`, says of everything else
-only that other types **MAY** be used, and enumerates nothing. Its FAQ goes further:
-the flexibility "allows your team to come up with their own types and change those
-types over time."
+## Why it works this way
 
-The familiar eleven are nobody's standard. They are **not Angular's** — Angular
-publishes eight (`build`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `test`),
-with no `chore`, no `style`, and `revert` as a special prefix rather than a type.
-The eleven come from the reference implementation `conventional-changelog` ships,
-read downstream as though it were the specification.
+**Why only two fixed types?** The specification gives a meaning to `feat` and `fix`, and
+says of the rest only that other types may be used. The familiar eleven come from the
+preset conventional-changelog ships, not from the specification. Any limit past the two is
+your project's decision, so the list is yours to change.
 
-So any restriction past the two is a local decision, and one this config declines to
-make on a consumer's behalf.
+**Why not commitlint's `type-enum`?** It compares the type exactly, with no option for
+case. The specification says the parts of a commit
+["MUST NOT be treated as case-sensitive"](https://www.conventionalcommits.org/en/v1.0.0/#specification),
+except `BREAKING CHANGE`. `type-enum-any-case` does the same job and ignores case.
 
-A narrowed enum costs twice: it rejects a commit the standard accepts, and it
-forecloses the addition a new domain would justify. An earlier version of this file
-did exactly that — it dropped `style` from the eleven, not by decision but because
-the rule below needed a list and the list became policy.
+**Why no style rules?** Another linter reading the same history may have no equivalent for
+them, and then a commit passes in one repository and fails in the next.
 
-## Why the enum is replaced rather than configured
+[`index.mjs`](index.mjs) is the whole config, with the reasoning beside each part.
 
-The built-in `type-enum` is `enums.indexOf(value) > -1` — an exact match against a
-lowercase array, with no case option exposed. Specification item 15:
+## Troubleshooting
 
-> The units of information that make up Conventional Commits MUST NOT be treated as
-> case-sensitive by implementors, with the exception of BREAKING CHANGE which MUST be
-> uppercase.
+**`Cannot find module "@tylervigario/conventional-changelog-lint-config"`**<br>
+The package isn't installed. `"extends": ["@tylervigario"]` is a working short form of this
+package's name, and when nothing is installed under it, commitlint reports the last name it
+tried. Run `npm install`. The full name gives a clearer error.
 
-The type is such a unit, so the built-in is non-conformant and cannot be configured
-out of it. Replacing it is the only route that keeps an enum while obeying the spec.
+**`Cannot find module "conventional-changelog-conventionalcommits"`**<br>
+Either the parser preset isn't installed, or this package was installed from a folder with
+`npm link` or `npm install ../commitlint-config`. A folder install is a link, so commitlint
+looks for the preset beside the original.
+[Install the packed tarball](CONTRIBUTING.md#trying-a-change-in-another-project) instead.
 
-The replacement takes its list from the rule's **value** rather than a module
-constant, which is what makes it extensible at all.
-
-## Why there is no `extends: @commitlint/config-conventional`
-
-Its only contribution to *parsing* is one line — `parserPreset`. The other twelve
-entries are house style. An earlier version of this file inherited all of it and then
-disabled eight, which is a lot of argument to end up where declaring the preset
-directly starts.
-
-Style rules are dropped rather than tuned because the specification says nothing
-about appearance, and **cocogitto** — the other linter in use across these
-repositories — has no equivalent for any of them. Enforcing appearance only where a
-toolchain happens to be able to means the same commit passes in one repository and
-fails in another, which is not a standard.
-
-## Packaging, and one trap when working on this locally
-
-**`extends` resolves from the config file's real directory, not the consumer's.** That
-one fact explains everything below.
-
-Installed normally — from npm, or from a tarball — this package lands as a real directory
-at `node_modules/@tylervigario/commitlint-config`. Resolving the parser preset from there walks up
-into the consumer's `node_modules` and finds it. That is why
-`conventional-changelog-conventionalcommits` is a **peer** dependency: the consumer already
-has it, and the consumer picks the version.
-
-**`npm install ../commitlint-config` breaks that, silently and confusingly.** A path
-install creates a *symlink* to the source checkout, so resolution starts in
-`~/src/commitlint-config`, which has no `node_modules`. Every message then fails, with no
-rule named:
-
-```
-Error: Cannot find module "conventional-changelog-conventionalcommits"
-       from "C:\Users\tyler\src\commitlint-config"
-```
-
-Nothing is wrong with the package. To test it the way it ships:
-
-```bash
-cd commitlint-config && npm pack          # → tylervigario-commitlint-config-0.4.0.tgz
-cd ../consumer && npm install ../commitlint-config/tylervigario-commitlint-config-0.4.0.tgz
-```
-
-The same applies to `npm link`, for the same reason.
-
-**A JSON consumer config is fine.** Plugins are objects containing functions, so a
-consumer *authoring* a plugin needs a `.js` config — but inheriting one does not, because
-the functions live in this package. `.commitlintrc.json` with three lines works.
-
-**Published to npm, with provenance.** It exists for anyone whose commits
-config-conventional rejects for opinions the specification does not hold, and npm is
-where they would look. `package-lock.json` records the exact version and its integrity,
-so a consumer upgrades deliberately. Every version is published by this repository's
-Release workflow, as npm's trusted publisher, and carries a provenance attestation npm
-checks for the consumer.
+**`feat!:` is refused with `type-empty`**<br>
+commitlint is older than version 20.
 
 ## Verifying a release
 
-```bash
-# In a consumer, npm's own check of every installed package's signatures and provenance:
-npm audit signatures
+Every version is published to npm by this repository's
+[Release workflow](.github/workflows/release.yml), with provenance. In a project that uses
+it, npm can check the signatures and provenance of everything installed:
 
-# The tarball, against the attestation on the GitHub release beside it:
+```bash
+npm audit signatures
+```
+
+The [GitHub release](https://github.com/TylerVigario/commitlint-config/releases) carries
+the same tarball. To check a copy you downloaded from there:
+
+```bash
 gh attestation verify tylervigario-commitlint-config-<version>.tgz \
   --repo TylerVigario/commitlint-config \
   --signer-workflow TylerVigario/commitlint-config/.github/workflows/release.yml \
   --source-ref refs/heads/main
 
-# The release itself: its tag, its commit and its assets, as GitHub published them:
 gh release verify v<version> --repo TylerVigario/commitlint-config
 ```
 
-The tarball's attestation is signed by `release.yml` running on `main`, and by nothing
-else; one from any other workflow or branch is not this package's.
+The first checks that the tarball was built by that workflow on `main`. The second checks
+the release itself: its tag, its commit and its files.
 
-## Releases
+## Versions
 
-A release is a version on npm, published by the Release workflow from a tarball it
-packs once. The same tarball and its attestation are the assets of the GitHub release
-`v<version>`, and the tag names the commit that records that version in `package.json`
-and its entry in [`CHANGELOG.md`](CHANGELOG.md). The version comes from the commits since the last
-tag: `feat` bumps the minor version, `fix` the patch, and before 1.0 a breaking
-change bumps the minor as well. Tags are create-once — none is moved or deleted —
-so the commit a version names today is the one it names for ever.
+Versions follow [Semantic Versioning](https://semver.org). Until 1.0, a breaking change
+raises the minor version. Each release is in the [changelog](CHANGELOG.md), and a published
+tag is never moved or deleted.
+
+## Contributing
+
+Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers what
+the package will take and how to run its tests. Report a security problem through
+[SECURITY.md](SECURITY.md) instead of an issue.
 
 ## Licence
 
