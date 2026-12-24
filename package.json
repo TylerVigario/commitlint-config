@@ -1,6 +1,6 @@
 {
   "name": "@tylervigario/commitlint-config",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "A commitlint config for the Conventional Commits specification, with no style rules and a type list you can change.",
   "keywords": [
     "commitlint",

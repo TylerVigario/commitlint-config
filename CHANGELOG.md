@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.1](https://github.com/TylerVigario/commitlint-config/compare/v0.4.0...v0.4.1) (2026-12-24)
+
+### Build & Packaging
+
+* The package is published to npm with provenance, by the Release workflow as its trusted publisher ([#24](https://github.com/TylerVigario/commitlint-config/pull/24))
+
 ## [0.4.0](https://github.com/TylerVigario/commitlint-config/compare/v0.3.0...v0.4.0) (2026-10-18)
 
 ### Bug Fixes
