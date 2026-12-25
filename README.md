@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/TylerVigario/commitlint-config/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/TylerVigario/commitlint-config/actions/workflows/ci.yml?query=branch%3Amain)
 [![npm version](https://img.shields.io/npm/v/%40tylervigario%2Fcommitlint-config)](https://www.npmjs.com/package/@tylervigario/commitlint-config)
+[![npm downloads](https://img.shields.io/npm/dm/%40tylervigario%2Fcommitlint-config)](https://www.npmjs.com/package/@tylervigario/commitlint-config)
 [![npm provenance](https://img.shields.io/badge/npm-provenance-blue)](#verifying-a-release)
 [![Licence](https://img.shields.io/github/license/TylerVigario/commitlint-config)](LICENSE)
 
