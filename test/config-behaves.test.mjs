@@ -15,7 +15,7 @@
 // into a temp directory silently resolves to nothing — measured, since it is the
 // same trap the repository's own .commitlintrc.mjs comment describes.
 
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -185,6 +185,27 @@ describe("what passes unchecked", () => {
     await rejects("Automatic merge of a change");
     await rejects("1.2.3");
     await accepts("revert: feat: add login");
+  });
+
+  it("lets through git's own revert message but not a bare revert title", async () => {
+    const hash = "a".repeat(40);
+    const message = `Revert "feat: add login"\n\nThis reverts commit ${hash}.\n`;
+    await accepts(message);
+    await accepts(message.replaceAll("\n", "\r\n"));
+    await accepts(message + "\n# Conflicts:\n#\tlogin.js\n");
+    await rejects('Revert "feat: add login"');
+    await rejects('Revert "feat: add login"\n\nThis reverts commit abc.');
+    await rejects(message + "\nUnrelated extra text");
+    const repo = mkdtempSync(join(work, "git-revert-"));
+    const git = (...args) => execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+      "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: repo, encoding: "utf8" });
+    git("init", "-q");
+    git("commit", "--allow-empty", "-m", "chore: initialize");
+    writeFileSync(join(repo, "login.txt"), "login\n");
+    git("add", "login.txt");
+    git("commit", "-m", "feat: add login");
+    git("revert", "--no-edit", "HEAD");
+    await accepts(git("log", "-1", "--format=%B"));
   });
 
   // What git writes on a branch, which a commit-msg hook meets every day and
