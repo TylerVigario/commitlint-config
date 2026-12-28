@@ -53,7 +53,7 @@ const GIT_ON_A_BRANCH = [
   /^Merge (branch|branches|remote-tracking branch|tag|commit) /,
   /^(amend|fixup|squash)!/,
   // Git records the full object ID, unlike the forge's one-line PR title.
-  /^Revert "[^\r\n]+"\r?\n\r?\nThis reverts commit (?:[0-9a-f]{40}|[0-9a-f]{64})\.(?:\r?\n(?:#[^\r\n]*)?)*$/,
+  /^(Revert|Reapply) ".+"\r?\n\r?\nThis reverts commit ([0-9a-f]{40}|[0-9a-f]{64})[.,]/,
 ];
 
 export default {
