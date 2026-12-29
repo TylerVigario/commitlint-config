@@ -37,6 +37,6 @@ body:
     id: versions
     attributes:
       label: Versions and config
-      description: The tag of this package, `@commitlint/cli`, `conventional-changelog-conventionalcommits`, and your commitlint config.
+      description: The versions of this package, `@commitlint/cli` and `conventional-changelog-conventionalcommits`, and your commitlint config.
     validations:
       required: true
