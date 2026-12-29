@@ -39,7 +39,7 @@ const STARTER = [
 ];
 
 // What git writes on a branch, which never reaches the default branch under squash
-// merging: its merge commits, and the commits `--fixup`, `--squash` and
+// merging: its merge and revert commits, and the commits `--fixup`, `--squash` and
 // `--fixup=amend:` make. A commit-msg hook meets these every day, so they pass
 // unchecked.
 //
@@ -52,6 +52,8 @@ const STARTER = [
 const GIT_ON_A_BRANCH = [
   /^Merge (branch|branches|remote-tracking branch|tag|commit) /,
   /^(amend|fixup|squash)!/,
+  // Git records the full object ID, unlike the forge's one-line PR title.
+  /^(Revert|Reapply) ".+"\r?\n\r?\nThis reverts commit ([0-9a-f]{40}|[0-9a-f]{64})[.,]/,
 ];
 
 export default {

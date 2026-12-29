@@ -132,11 +132,14 @@ changed title is checked again.
 | `header-trim` | a header that starts or ends with a space |
 
 Messages git writes on a branch pass unchecked: its merge commits
-(`Merge branch 'main' into login`), and the commits that `--fixup` and `--squash` make. A
-commit hook meets these every day.
+(`Merge branch 'main' into login`), its `Revert "…"` and `Reapply "…"` messages
+whose body starts with `This reverts commit <hash>` (a full SHA-1 or SHA-256 object ID
+followed by a period or comma), and the commits that `--fixup` and `--squash` make.
+Extra reason text, sign-offs and commit templates below that prefix are allowed. A commit
+hook meets these every day.
 
-commitlint ignores more by default. This config checks the rest: `Revert "…"`,
-`Reapply "…"`, the merge messages a forge writes, and a bare version number. GitHub's
+commitlint ignores more by default. This config checks the rest: bare `Revert "…"` and
+`Reapply "…"` titles, the merge messages a forge writes, and a bare version number. GitHub's
 revert button titles its pull request `Revert "feat: add login"`. Squashed under that
 title, it becomes a commit that git-cliff and cocogitto both skip, and the changelog goes
 on listing the feature that was removed. Write `revert: feat: add login` instead. To get
