@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.2](https://github.com/TylerVigario/commitlint-config/compare/v0.4.1...v0.4.2) (2026-12-29)
+
+### Bug Fixes
+
+* Accept Git-generated revert commit messages ([#50](https://github.com/TylerVigario/commitlint-config/pull/50))
+
 ## [0.4.1](https://github.com/TylerVigario/commitlint-config/compare/v0.4.0...v0.4.1) (2026-12-24)
 
 ### Build & Packaging
