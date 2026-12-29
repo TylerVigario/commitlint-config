@@ -90,11 +90,12 @@ jobs:
 
       - run: npm ci --ignore-scripts
 
-      # LIMIT, measured rather than assumed: commitlint's default ignores skip merge
-      # commits, so `Merge pull request #1 from ...` passes this with zero problems.
-      # Nothing here can catch one. `required_linear_history` in the ruleset is what
-      # keeps them off the branch, and this check is not a second line of defence
-      # against them.
+      # LIMIT, measured rather than assumed: what index.mjs passes unchecked passes
+      # here too. `Merge branch 'x'` and the message `git revert` writes go through
+      # with zero problems. A forge's `Merge pull request #1 from ...` is refused, and
+      # so is a revert squashed as `Revert "..." (#2)`. `required_linear_history` in
+      # the ruleset is what keeps merge commits off the branch, and this check is not
+      # a second line of defence against them.
       - name: Lint every subject that landed
         env:
           BEFORE: ${{ github.event.before }}
