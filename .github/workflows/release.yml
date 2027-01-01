@@ -28,13 +28,13 @@ name: Release
 #            run stops it before npm is touched, with nothing written but an
 #            unreferenced commit.
 #
-# A RELEASE LEFT HALF-DONE IS FINISHED, NEVER INFERRED. Dispatch again, whatever
-# has merged since: decide looks from the last version tag for a tag npm has and
-# GitHub has no release for, and for a record with no tag, and finishes that version
-# from the commit it was recorded on. Each write in publish checks for itself first:
-# npm already holding this version is accepted only if its tarball is byte for byte
-# the one built here; main already at the record, or the tag already on it, is
-# passed over; anything else stops the run.
+# A RELEASE LEFT HALF-DONE IS FINISHED, NEVER INFERRED. Dispatch again. A run that
+# stopped after the tag is finished whatever has merged since: decide finds that npm
+# has the last version tag and GitHub has no release for it, and finishes that version
+# from the commit it was recorded on. A run that stopped between npm and the tag left
+# main as it was, so the same version is decided again as long as nothing else has
+# merged, and npm already holding it is accepted only if its tarball is byte for byte
+# the one built here. Anything else stops the run.
 #
 # NO PACKAGE CODE RUNS WHERE A CREDENTIAL DOES. git-cliff is an npm package, so it
 # runs in decide, which holds none, and hands on the files it wrote. build packs
@@ -168,14 +168,9 @@ jobs:
             esac
           }
           # A release left half-done is found before a new one is decided, however
-          # much has merged since it stopped. Both searches start from the last
-          # version tag on main.
+          # much has merged since it stopped.
           last=$(git tag --merged HEAD --list 'v*' --sort=-v:refname \
             | grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' | head -n 1 || true)
-          # The newest record commit on main since that tag, as "<sha> <tag>".
-          record=$(git log --first-parent --format='%H %s' ${last:+"$last..HEAD"} \
-            | awk '!found && NF == 3 && $2 == "chore(release):" && $3 ~ /^v[0-9]+\.[0-9]+\.[0-9]+$/ {
-                print $1, $3; found = 1 }')
           if [ -n "$last" ] && ! gh release view "$last" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 \
              && on_npm "${last#v}"; then
             # Tagged, on npm and with no GitHub release: a run that stopped after the
@@ -183,12 +178,8 @@ jobs:
             # npm or made releases, so npm not having them is what tells them apart.
             mode=finish
             next=$last
+            # Pack checks the commit holds this version before anything is written.
             source=$(git rev-parse "refs/tags/$last^{commit}")
-          elif [ -n "$record" ]; then
-            # The record is on main and its tag is not: a run that stopped between.
-            # Pack checks the record holds this version before anything is written.
-            mode=finish
-            read -r source next <<< "$record"
           else
             # With nothing bump-worthy since the last tag, git-cliff answers with
             # that tag, whatever step was asked for.
@@ -215,7 +206,6 @@ jobs:
         env:
           TAG: ${{ steps.decide.outputs.tag }}
           MODE: ${{ steps.decide.outputs.mode }}
-          SOURCE: ${{ steps.decide.outputs.source }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/decided"
@@ -223,10 +213,8 @@ jobs:
             npx --no-install git-cliff --config cliff.toml --tag "$TAG" --output "$RUNNER_TEMP/decided/CHANGELOG.md"
             npx --no-install git-cliff --config cliff.toml --unreleased --tag "$TAG" --strip all > "$RUNNER_TEMP/decided/notes.md"
           else
-            # Finishing: the notes cover the commits up to the record and none
-            # merged after it. A tag made here stays in this checkout, which holds
-            # no credential to push it.
-            git rev-parse -q --verify "refs/tags/$TAG" > /dev/null || git tag "$TAG" "$SOURCE"
+            # Finishing: the notes cover the commits up to the tag and none merged
+            # after it.
             npx --no-install git-cliff --config cliff.toml --latest --strip all > "$RUNNER_TEMP/decided/notes.md"
           fi
           {
@@ -442,13 +430,13 @@ jobs:
         run: |
           set -euo pipefail
           # Both or neither: main from the gated commit to the record, and the tag,
-          # which must not exist yet, onto the record. Apart, a run could stop
-          # between them, and once a workflow file has changed on main GitHub refuses
-          # this App a tag on the older record: that takes the workflows permission,
-          # which it does not have.
+          # which must not exist yet, onto the record. Never in two calls: a run could
+          # stop between them, and once a workflow file has changed on main GitHub
+          # refuses this App a tag on the older record. That takes the workflows
+          # permission, which it does not have.
           none=0000000000000000000000000000000000000000
           repository=$(gh api "repos/$GITHUB_REPOSITORY" --jq .node_id)
-          if jq -n --arg id "$repository" --arg none "$none" --arg from "$SOURCE" \
+          if ! jq -n --arg id "$repository" --arg none "$none" --arg from "$SOURCE" \
                --arg to "$OID" --arg tag "refs/tags/$TAG" '{
                  query: "mutation($id: ID!, $refs: [RefUpdate!]!) {
                    updateRefs(input: {repositoryId: $id, refUpdates: $refs}) { clientMutationId }
@@ -458,47 +446,10 @@ jobs:
                    {name: $tag, beforeOid: $none, afterOid: $to}
                  ]}
                }' | gh api graphql --input - > /dev/null; then
-            echo "main and $TAG -> $OID"
-            exit 0
-          fi
-          # npm has the release by now, so a refusal of the pair does not end the run:
-          # main moves alone here, and the next step tags it.
-          echo "::warning::GitHub did not move main and $TAG together. Moving main first, then tagging."
-          # force=false: a fast-forward or nothing.
-          if ! gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/main" \
-               -f sha="$OID" -F force=false > /dev/null; then
-            echo "::error::npm has the release and main does not. main moved after the check; record it by hand on $OID."
+            echo "::error::npm has $TAG, and GitHub did not confirm moving main and making the tag. Dispatch again before anything else merges: npm's copy is checked, never published twice."
             exit 1
           fi
-          echo "main -> $OID"
-
-      # A finishing run may find the record without its tag. Otherwise the step above
-      # has made it, and this one confirms where it is.
-      - name: Tag the record
-        id: tag
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          TAG: ${{ needs.decide.outputs.tag }}
-          OID: ${{ steps.record.outputs.oid || needs.decide.outputs.source }}
-        run: |
-          set -euo pipefail
-          # matching-refs answers an absent tag with an empty list, so an empty
-          # answer is no tag and a failed request stops the run. gh api prints a
-          # 404's body on stdout, so the single-ref endpoint cannot tell them apart.
-          at=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" \
-            --jq ".[] | select(.ref == \"refs/tags/$TAG\") | .object.sha")
-          if [ -z "$at" ]; then
-            if ! gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$OID" > /dev/null; then
-              echo "::error::GitHub refused $TAG on $OID. Dispatch again. If a workflow file has changed on main since that commit, the App may not tag it: an administrator creates the tag there first."
-              exit 1
-            fi
-            echo "tagged $TAG -> $OID"
-          elif [ "$at" = "$OID" ]; then
-            echo "$TAG is already on $OID"
-          else
-            echo "::error::$TAG already names $at, not the record $OID"
-            exit 1
-          fi
+          echo "main and $TAG -> $OID"
 
       - name: Attest the tarball
         id: attest
