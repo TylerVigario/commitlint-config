@@ -141,7 +141,8 @@ Messages git writes on a branch pass unchecked: its merge commits
 whose body starts with `This reverts commit <hash>` (a full SHA-1 or SHA-256 object ID
 followed by a period or comma), and the commits that `--fixup` and `--squash` make.
 Extra reason text, sign-offs and commit templates below that prefix are allowed. A commit
-hook meets these every day.
+hook meets these every day. A sentence that only starts like a merge, such as
+`Merge branch handling into one job`, is checked like any other.
 
 commitlint ignores more by default. This config checks the rest: bare `Revert "…"` and
 `Reapply "…"` titles, the merge messages a forge writes, and a bare version number. GitHub's
