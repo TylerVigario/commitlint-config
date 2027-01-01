@@ -128,10 +128,12 @@ jobs:
       - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
-      # audit-ci reads the lockfile alone, so nothing is installed and no
-      # dependency's install script runs ahead of the audit. It comes through
-      # npx at an exact version for the same reason.
-      - run: npx --yes audit-ci@7.1.1 --config ./audit-ci.jsonc
+          cache: npm
+      # audit-ci is a devDependency, so the lockfile fixes it and everything it
+      # brings, and Dependabot proposes its updates. --no-install fails the job if it
+      # ever leaves package.json, where npx would fetch whatever is newest.
+      - run: npm ci --ignore-scripts
+      - run: npx --no-install audit-ci --config ./audit-ci.jsonc
 
   lockfile:
     name: Lockfile verifies
