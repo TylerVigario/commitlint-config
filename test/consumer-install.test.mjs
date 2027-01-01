@@ -45,15 +45,29 @@ const run = (cmd, args, cwd) =>
   execFileSync(cmd, args, { cwd, stdio: "pipe", encoding: "utf8", shell: WIN });
 
 // The scratch project installs what every other install here does: the versions
-// package-lock.json holds, nothing published in the last week, and no package's
-// install script run. It sits outside this repository, so neither the lockfile nor
-// .npmrc reaches it, and each is said here instead. npm only warns about an
-// unreviewed install script for now, so scripts are switched off rather than left to
-// the allowlist.
-const locked = (name) =>
-  JSON.parse(readFileSync(join(REPO, "package-lock.json"), "utf8")).packages[
-    `node_modules/${name}`
-  ].version;
+// package-lock.json holds, with no package's install script run. It sits outside this
+// repository, so the lockfile does not reach it, and every version in it is handed over
+// as an override. npm only warns about an unreviewed install script for now, so scripts
+// are switched off rather than left to the allowlist.
+//
+// No --min-release-age: the wait is for choosing a version, and the lockfile has chosen.
+// A security update is taken into it without the wait, and with the flag here this suite
+// refused that update until it was a week old.
+const installed = (dir) =>
+  Object.entries(JSON.parse(readFileSync(join(dir, "package-lock.json"), "utf8")).packages)
+    .filter(([path]) => path.startsWith("node_modules/"));
+const LOCKED = new Map(installed(REPO).map(([path, { version }]) => [path, version]));
+
+/** The lockfile's versions as npm overrides: a copy nested under a package stays nested. */
+function overrides() {
+  const all = {};
+  for (const [path, version] of LOCKED) {
+    let at = all;
+    for (const name of path.split("node_modules/").slice(1)) at = at[name.replace(/\/$/, "")] ??= {};
+    at["."] = version;
+  }
+  return all;
+}
 
 before(() => {
   // Pack the repository as published, and as the release packs it: with scripts off.
@@ -68,16 +82,16 @@ before(() => {
   const tarball = readdirSync(work).find((f) => f.endsWith(".tgz"));
   assert.ok(tarball, "npm pack produced no tarball");
 
-  const preset = "conventional-changelog-conventionalcommits";
   writeFileSync(
     join(work, "package.json"),
     JSON.stringify({
       name: "scratch-consumer",
       private: true,
       type: "module",
+      devDependencies: { "@commitlint/cli": LOCKED.get("node_modules/@commitlint/cli") },
       // An override sets the version of a package the tree already holds and adds
       // none, so the preset is held at the locked version without being brought in.
-      overrides: { [preset]: locked(preset) },
+      overrides: overrides(),
     }),
   );
   // The parser preset is deliberately NOT named here. npm installs peerDependencies
@@ -88,11 +102,17 @@ before(() => {
   // Naming it explicitly — the obvious way to write this — made the suite pass with
   // peerDependencies deleted entirely. Measured, and the reason it is written this
   // way round.
-  run(NPM, [
-    "install", "--no-audit", "--no-fund", "--ignore-scripts", "--min-release-age=7",
-    `./${tarball}`, `@commitlint/cli@${locked("@commitlint/cli")}`,
-  ], work);
+  run(NPM, ["install", "--no-audit", "--no-fund", "--ignore-scripts", `./${tarball}`], work);
 }, { timeout: 180_000 });
+
+// What lets the install above go without the wait: nothing in it was npm's choice.
+it("installs the versions package-lock.json holds, and no others", () => {
+  const unlocked = installed(work)
+    .filter(([path]) => path !== "node_modules/@tylervigario/commitlint-config")
+    .filter(([path, { version }]) => LOCKED.get(path) !== version)
+    .map(([path, { version }]) => `${path}@${version}, locked ${LOCKED.get(path)}`);
+  assert.deepEqual(unlocked, []);
+});
 
 function lint(message, extendsName) {
   writeFileSync(join(work, ".commitlintrc.json"), JSON.stringify({ extends: [extendsName] }));
