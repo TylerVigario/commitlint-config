@@ -111,8 +111,7 @@ describe("the starter", () => {
     await rejects("wibble: invented");
   });
 
-  // `value` is the consumer's list. An earlier version held it in a module
-  // constant, so a consumer could not add a type its domain needed.
+  // The list is the consumer's, which is how it adds a type its domain needs.
   it("lets a consumer add a type without losing the floor", async () => {
     const extra = { "type-enum-any-case": [2, "always", ["deploy", "migrate"]] };
     await accepts("deploy: to production", extra);
@@ -168,8 +167,8 @@ describe("specification item 15 — the type is not case-sensitive", () => {
 });
 
 describe("the parser preset", () => {
-  // Without conventional-changelog-conventionalcommits, `!` is not parsed and a
-  // breaking `fix!:` arrives at the rules with type "fix!" — rejected as unknown.
+  // Without conventional-changelog-conventionalcommits, `!` is not parsed, and a
+  // breaking `fix!:` is refused as having no type and no subject.
   // These cases fail loudly if the preset is ever dropped from index.mjs.
   it("parses the breaking-change marker", async () => {
     await accepts("feat!: a breaking feature");
@@ -360,10 +359,9 @@ describe("a title, which gets none of git's exceptions", () => {
 
 describe("what this config deliberately does NOT enforce", () => {
   // Style, by the argument in index.mjs: the specification says nothing about any
-  // of it, and cocogitto — the other linter in the estate — has no equivalent, so
-  // enforcing it here would mean the same commit passing in one repository and
-  // failing in another. These assertions exist so that re-adding config-conventional
-  // fails a test rather than silently tightening every consumer.
+  // of it, and another linter may have no rule to match. These assertions exist so
+  // that re-adding config-conventional fails a test rather than silently tightening
+  // every consumer.
   it("does not impose a case on the subject", async () => {
     await accepts("feat: Capitalised subject");
     await accepts("feat: UPPER CASE SUBJECT");

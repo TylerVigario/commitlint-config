@@ -20,12 +20,12 @@
 // than by convention, so a consumer's list is unioned with it on every evaluation.
 //
 // WHY NO `extends: @commitlint/config-conventional`. Its only contribution to
-// PARSING is one line -- the parser preset below. The other twelve entries are its
-// house style, which an earlier version of this file inherited and then disabled
-// eight of. Taking the preset directly leaves nothing to argue with.
+// PARSING is one line -- the parser preset below. Most of its rules are house style,
+// and extending it would mean switching those off one by one. Taking the preset
+// directly leaves nothing to argue with.
 
-// The parser. Without it `!` is not parsed, and a breaking `fix!:` reaches the
-// rules with type "fix!" and is rejected as an unknown type.
+// The parser. commitlint's default does not read `!`, so a breaking `fix!: x` does
+// not parse at all, and is refused as `type-empty` and `subject-empty`.
 const PARSER_PRESET = "conventional-changelog-conventionalcommits";
 
 // Enforced always. Not configurable, by design.
@@ -78,9 +78,8 @@ export default {
         // and cannot be configured out of it.
         //
         // Same contract as a built-in rule: (parsed, when, value) => [pass, message].
-        // `value` is the consumer's list, which is what makes this extensible --
-        // the previous version held the list in a module constant, so a consumer
-        // could not add a type its domain needed.
+        // `value` is the consumer's list, which is how a consumer adds a type its
+        // domain needs.
         //
         //   value === undefined   inherit STARTER
         //   value === []          the floor and nothing else
@@ -119,9 +118,9 @@ export default {
   // Only what decides whether a message parses as a conventional commit at all,
   // which is what every downstream tool depends on. Nothing here is about
   // appearance: no case rules, no length limits, no full-stop rule. Those are
-  // style, the specification says nothing about them, and cocogitto -- the other
-  // linter in use -- has no equivalent, so enforcing them here would mean the same
-  // commit passing in one repository and failing in another.
+  // style. The specification says nothing about them, and another linter may have no
+  // rule to match, so the same commit would pass in one repository and fail in
+  // another.
   rules: {
     "type-empty": [2, "never"],
     "subject-empty": [2, "never"],
