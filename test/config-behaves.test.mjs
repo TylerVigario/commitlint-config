@@ -52,10 +52,14 @@ function write(config) {
 /** Run commitlint over `message` with `rules` layered on top of this package. */
 const lint = (message, rules = {}) => lintWith(join(work, write({ extends: [INDEX], rules })), message);
 
-/** Run commitlint over `message` with the config file `cfg`. */
-function lintWith(cfg, message) {
+/** Run commitlint over `message` with the config file `cfg`, for its exit code. */
+const lintWith = async (cfg, message) => (await run(cfg, message)).code;
+
+/** The same run, with what it printed. */
+function run(cfg, message) {
   return new Promise((done) => {
-    const p = execFile(process.execPath, [CLI, "--config", cfg], (err) => done(err ? err.code ?? 1 : 0));
+    const p = execFile(process.execPath, [CLI, "--config", cfg], (err, stdout, stderr) =>
+      done({ code: err ? err.code ?? 1 : 0, stdout, stderr }));
     p.stdin.end(message);
   });
 }
@@ -125,6 +129,22 @@ describe("the starter", () => {
     await rejects("feat-x: a hyphen does not get past the list", extra);
     await rejects("hot-fix: not listed");
   });
+});
+
+// The exit code can't tell these apart: a crash refuses the commit too. What a person
+// needs is the rule's name and what was wrong with the setting.
+describe("a type list that is not a list", () => {
+  for (const value of ["deploy", { types: ["deploy"] }, null]) {
+    for (const when of ["always", "never"]) {
+      it(`names the setting: ${when}, ${JSON.stringify(value)}`, async () => {
+        const rules = { "type-enum-any-case": [2, when, value] };
+        const { code, stdout, stderr } = await run(join(work, write({ extends: [INDEX], rules })), "feat: x");
+        assert.equal(code, 1);
+        assert.ok(stdout.includes(`got ${JSON.stringify(value)} [type-enum-any-case]`), stdout + stderr);
+        assert.equal(stderr, "");
+      });
+    }
+  }
 });
 
 describe("specification item 15 — the type is not case-sensitive", () => {
