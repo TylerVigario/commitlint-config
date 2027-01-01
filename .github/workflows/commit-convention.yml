@@ -23,7 +23,9 @@ name: Commit convention
 #
 # Both jobs lint this repository against its OWN config. index.mjs is the package
 # and the configuration at once, so a change that breaks conforming commits fails
-# here before it reaches a consumer — the config is its own first consumer.
+# here before it reaches a consumer — the config is its own first consumer. They
+# read it through commitlint.title.mjs, which checks every message: index.mjs lets
+# through what git writes on a branch, and neither a title nor main is one.
 
 on:
   pull_request:
@@ -68,7 +70,7 @@ jobs:
         # printf rather than echo: a title beginning with `-n` or `-e` is eaten
         # by POSIX echo as a flag, so commitlint would validate a truncated
         # string and pass something that should have failed.
-        run: printf '%s\n' "$TITLE" | npx --no-install commitlint --verbose
+        run: printf '%s\n' "$TITLE" | npx --no-install commitlint --config commitlint.title.mjs --verbose
 
   main:
     name: Lint main
@@ -90,12 +92,6 @@ jobs:
 
       - run: npm ci --ignore-scripts
 
-      # LIMIT, measured rather than assumed: what index.mjs passes unchecked passes
-      # here too. `Merge branch 'x'` and the message `git revert` writes go through
-      # with zero problems. A forge's `Merge pull request #1 from ...` is refused, and
-      # so is a revert squashed as `Revert "..." (#2)`. `required_linear_history` in
-      # the ruleset is what keeps merge commits off the branch, and this check is not
-      # a second line of defence against them.
       - name: Lint every subject that landed
         env:
           BEFORE: ${{ github.event.before }}
@@ -117,7 +113,7 @@ jobs:
              || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null \
              || ! git merge-base --is-ancestor "$BEFORE" "$AFTER" 2>/dev/null; then
             echo "no reachable range; linting the head commit only"
-            npx --no-install commitlint --last --verbose
+            npx --no-install commitlint --config commitlint.title.mjs --last --verbose
           else
-            npx --no-install commitlint --from "$BEFORE" --to "$AFTER" --verbose
+            npx --no-install commitlint --config commitlint.title.mjs --from "$BEFORE" --to "$AFTER" --verbose
           fi

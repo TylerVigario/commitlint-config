@@ -42,10 +42,18 @@ after(() => rmSync(work, { recursive: true, force: true }));
 
 let n = 0;
 
+/** Write `config` into the work directory under a name of its own. */
+function write(config) {
+  const name = `c${n++}.json`;
+  writeFileSync(join(work, name), JSON.stringify(config));
+  return name;
+}
+
 /** Run commitlint over `message` with `rules` layered on top of this package. */
-function lint(message, rules = {}) {
-  const cfg = join(work, `c${n++}.json`);
-  writeFileSync(cfg, JSON.stringify({ extends: [INDEX], rules }));
+const lint = (message, rules = {}) => lintWith(join(work, write({ extends: [INDEX], rules })), message);
+
+/** Run commitlint over `message` with the config file `cfg`. */
+function lintWith(cfg, message) {
   return new Promise((done) => {
     const p = execFile(process.execPath, [CLI, "--config", cfg], (err) => done(err ? err.code ?? 1 : 0));
     p.stdin.end(message);
@@ -297,6 +305,35 @@ changes made to ${"b".repeat(40)}.\n`);
     await rejects("Merge tag parsing into cliff.toml");
     await rejects("Merge commit message checks into one rule");
     await accepts("refactor: merge commit message checks into one rule");
+  });
+});
+
+// What reaches the default branch is a title, never what git writes on a branch. So
+// a title is checked by a second config on top of the first, its `ignores` emptied:
+// commitlint replaces the list rather than adding to it, and these hold it to that.
+describe("a title, which gets none of git's exceptions", () => {
+  const FROM_GIT = [
+    "Merge branch 'dev' into main",
+    "fixup! feat: add login",
+    `Revert "feat: add login"\n\nThis reverts commit ${"a".repeat(40)}.\n`,
+  ];
+
+  // The README's recipe: a file beside the project's own config, extending it.
+  it("is checked in full by the README's second file, with the project's types", async () => {
+    const own = write({ extends: [INDEX], rules: { "type-enum-any-case": [2, "always", ["deploy"]] } });
+    const title = join(work, write({ extends: [`./${own}`], ignores: [] }));
+    for (const message of FROM_GIT) {
+      assert.equal(await lintWith(join(work, own), message), 0, `a hook should pass: ${message}`);
+      assert.notEqual(await lintWith(title, message), 0, `a title should not: ${message}`);
+    }
+    assert.equal(await lintWith(title, "deploy: to production"), 0);
+    assert.notEqual(await lintWith(title, "docs: not on the project's list"), 0);
+  });
+
+  it("is checked in full here, by commitlint.title.mjs", async () => {
+    const title = resolve(INDEX, "..", "commitlint.title.mjs");
+    for (const message of FROM_GIT) assert.notEqual(await lintWith(title, message), 0, message);
+    assert.equal(await lintWith(title, "feat: a title"), 0);
   });
 });
 

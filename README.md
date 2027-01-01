@@ -114,13 +114,25 @@ npx --no-install commitlint --edit "$1"
 ### On pull request titles
 
 A squash merge can make the pull request's title the commit message, so the title is what
-to check. In a GitHub Actions job, after the step that installs your dependencies:
+to check. The messages git writes on a branch [pass unchecked](#what-it-checks) in a commit
+hook, and none of them makes a good title. So give titles a config of their own,
+`commitlint.title.json`, on top of yours:
+
+```json
+{
+  "extends": ["./.commitlintrc.json"],
+  "ignores": []
+}
+```
+
+It keeps your types and refuses titles like `fixup! feat: add login`. In a GitHub Actions
+job, after the step that installs your dependencies:
 
 ```yaml
 - name: Check the pull request title
   env:
     TITLE: ${{ github.event.pull_request.title }}
-  run: printf '%s\n' "$TITLE" | npx --no-install commitlint --verbose
+  run: printf '%s\n' "$TITLE" | npx --no-install commitlint --config commitlint.title.json --verbose
 ```
 
 Pass the title through `env`, as here. Written straight into `run`, a title could run
