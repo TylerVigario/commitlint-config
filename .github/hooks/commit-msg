@@ -1,0 +1,11 @@
+#!/bin/sh
+# commit-msg -- hold a commit message to this package's own config, as CI holds a pull
+# request's title. What git writes on a branch passes here and not there: see
+# commitlint.title.mjs. `npm run setup` points git at this folder, and
+# `git commit --no-verify` skips it.
+set -eu
+if ! [ -x node_modules/.bin/commitlint ]; then
+    echo "commit-msg: this message went unchecked: commitlint is not installed (npm run setup)" >&2
+    exit 0
+fi
+exec node_modules/.bin/commitlint --edit "$1"

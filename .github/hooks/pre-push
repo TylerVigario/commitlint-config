@@ -1,0 +1,54 @@
+#!/bin/sh
+# pre-push -- run CI's checks before the push, so a red one on the pull request is news.
+# `npm run setup` points git at this folder, and `git push --no-verify` skips it.
+#
+# Both test suites run, and the workflows are compared with actions.lock offline. Left to
+# CI: whether each locked action still verifies upstream, the vulnerability audit and
+# CodeQL, which ask an outside service.
+#
+# The checks read the working tree. So the push is refused when it carries another commit,
+# or when the tree holds changes it doesn't carry: a pass would be about something else.
+set -eu
+
+head=$(git rev-parse HEAD)
+pushed=
+# One line for each ref: <local ref> <local object> <remote ref> <remote object>
+while read -r ref object _; do
+    case "$object" in
+        *[!0]*) ;;
+        *) continue ;; # all zeros: a delete, which carries nothing to check
+    esac
+    # A tag is checked as the commit it names.
+    if [ "$(git rev-parse --verify --quiet "$object^{commit}")" != "$head" ]; then
+        echo "pre-push: $ref is not the checked-out commit, which is what the checks would read." >&2
+        echo "Check it out and push again, or skip the checks once: git push --no-verify" >&2
+        exit 1
+    fi
+    pushed=yes
+done
+[ -n "$pushed" ] || exit 0
+
+if [ -n "$(git status --porcelain)" ]; then
+    echo "pre-push: the working tree has changes this push doesn't carry:" >&2
+    git status --short >&2
+    echo "Commit or stash them, or skip the checks once: git push --no-verify" >&2
+    exit 1
+fi
+
+if ! [ -d node_modules ]; then
+    echo "pre-push: nothing was checked: the dependencies are not installed (npm run setup)" >&2
+    exit 0
+fi
+
+if gh actions-lock --version >/dev/null 2>&1; then
+    gh actions-lock --verify-local >&2
+else
+    echo "pre-push: the workflow lockfile went unchecked: gh-actions-lock is not installed" \
+         "(gh extension install github/gh-actions-lock)" >&2
+fi
+
+# From a second worktree, git gives a hook variables that name this repository, and a
+# test that makes a scratch one would write here instead.
+# shellcheck disable=SC2046 # one name to a word
+unset $(git rev-parse --local-env-vars)
+exec npm test >&2

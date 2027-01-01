@@ -1,0 +1,2 @@
+# sh reads these, on Windows too, and a carriage return breaks every line.
+.github/hooks/* text eol=lf

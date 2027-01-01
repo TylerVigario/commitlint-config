@@ -22,7 +22,8 @@
     "index.mjs"
   ],
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "setup": "npm ci --ignore-scripts && git config --local core.hooksPath .github/hooks"
   },
   "peerDependencies": {
     "conventional-changelog-conventionalcommits": ">=8"
