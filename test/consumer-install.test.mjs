@@ -10,7 +10,8 @@
 // assumed from the file's title.
 //
 // So: `npm pack` this repository, install the tarball into a scratch project
-// exactly as the README instructs, and lint through it.
+// exactly as the README instructs, and lint through it. A second project gets the
+// package and nothing else, which is the only place its peer dependency can be seen.
 //
 // Both `extends` forms are asserted. The shorthand is the one a consumer is more
 // likely to reach for AND the one whose failure mode reads wrong — a missing
@@ -24,7 +25,7 @@
 // only be rejected by `type-enum-any-case`, which exists nowhere else.
 
 import { execFileSync, execFile } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
@@ -33,6 +34,10 @@ import assert from "node:assert/strict";
 
 const REPO = resolve(import.meta.dirname, "..");
 const work = mkdtempSync(join(tmpdir(), "clc-consumer-"));
+// Beside each other, never one inside the other: a module missing from an inner
+// project would be found in the outer one.
+const APP = join(work, "app");
+const ALONE = join(work, "alone");
 after(() => rmSync(work, { recursive: true, force: true }));
 
 // npm ships as npm.cmd on Windows, execFileSync does not go through a shell, and
@@ -82,47 +87,47 @@ before(() => {
   const tarball = readdirSync(work).find((f) => f.endsWith(".tgz"));
   assert.ok(tarball, "npm pack produced no tarball");
 
-  writeFileSync(
-    join(work, "package.json"),
-    JSON.stringify({
-      name: "scratch-consumer",
-      private: true,
-      type: "module",
-      devDependencies: { "@commitlint/cli": LOCKED.get("node_modules/@commitlint/cli") },
-      // An override sets the version of a package the tree already holds and adds
-      // none, so the preset is held at the locked version without being brought in.
-      overrides: overrides(),
-    }),
-  );
-  // The parser preset is deliberately NOT named here. npm installs peerDependencies
-  // automatically, so leaving it out makes package.json's peer declaration
-  // load-bearing: drop it and the preset never arrives, `!` stops parsing, and the
-  // cases below fail.
-  //
-  // Naming it explicitly — the obvious way to write this — made the suite pass with
-  // peerDependencies deleted entirely. Measured, and the reason it is written this
-  // way round.
-  run(NPM, ["install", "--no-audit", "--no-fund", "--ignore-scripts", `./${tarball}`], work);
+  const project = (dir, devDependencies) => {
+    mkdirSync(dir);
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({
+        name: "scratch-consumer",
+        private: true,
+        type: "module",
+        devDependencies,
+        // An override sets the version of a package the tree already holds and adds
+        // none, so the preset is held at the locked version without being brought in.
+        overrides: overrides(),
+      }),
+    );
+    run(NPM, ["install", "--no-audit", "--no-fund", "--ignore-scripts", `../${tarball}`], dir);
+  };
+  // The preset is named in neither. npm installs peerDependencies, and that is what
+  // brings it to ALONE. In APP it would come anyway: @commitlint/cli depends on
+  // config-conventional, which depends on the same preset.
+  project(APP, { "@commitlint/cli": LOCKED.get("node_modules/@commitlint/cli") });
+  project(ALONE, {});
 }, { timeout: 180_000 });
 
-// What lets the install above go without the wait: nothing in it was npm's choice.
+// What lets the installs above go without the wait: nothing in them was npm's choice.
 it("installs the versions package-lock.json holds, and no others", () => {
-  const unlocked = installed(work)
+  const unlocked = [APP, ALONE].flatMap(installed)
     .filter(([path]) => path !== "node_modules/@tylervigario/commitlint-config")
     .filter(([path, { version }]) => LOCKED.get(path) !== version)
     .map(([path, { version }]) => `${path}@${version}, locked ${LOCKED.get(path)}`);
   assert.deepEqual(unlocked, []);
 });
 
-function lint(message, extendsName) {
-  writeFileSync(join(work, ".commitlintrc.json"), JSON.stringify({ extends: [extendsName] }));
+function lint(message, extendsName, project = APP) {
+  writeFileSync(join(project, ".commitlintrc.json"), JSON.stringify({ extends: [extendsName] }));
   // The installed package's own bin entry, resolved FROM the scratch project, run
   // with this node. No .bin shim, so no platform branch and no .cmd spawn problem.
-  const req = createRequire(join(work, "package.json"));
+  const req = createRequire(join(APP, "package.json"));
   const pkg = req.resolve("@commitlint/cli/package.json");
   const cli = resolve(pkg, "..", req(pkg).bin.commitlint);
   return new Promise((done) => {
-    const p = execFile(process.execPath, [cli], { cwd: work }, (err) => done(err ? err.code ?? 1 : 0));
+    const p = execFile(process.execPath, [cli], { cwd: project }, (err) => done(err ? err.code ?? 1 : 0));
     p.stdin.end(message);
   });
 }
@@ -146,12 +151,15 @@ for (const name of ["@tylervigario/commitlint-config", "@tylervigario"]) {
       assert.equal(await lint("FEAT: shouted but known", name), 0);
     });
 
-    // The parser preset arrives only through package.json's peerDependencies, and
-    // without it `feat!:` reaches the rules with type "feat!" and is rejected as
-    // unknown. So this is the peer declaration's assertion, not the marker's — the
-    // other suite already covers `!` against a config on disk.
-    it("parses the breaking marker, which the peer dependency supplies", async () => {
+    it("parses the breaking marker", async () => {
       assert.equal(await lint("feat!: a breaking change", name), 0);
+    });
+
+    // The peer declaration's own assertion. Drop it from package.json and the preset
+    // never reaches this project: commitlint, run from the other one, stops at
+    // `Cannot find module` whatever the message.
+    it("brings its parser preset by itself", async () => {
+      assert.equal(await lint("feat!: a breaking change", name, ALONE), 0);
     });
   });
 }
