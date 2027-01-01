@@ -32,7 +32,9 @@ on developers' machines and in their CI. So, in particular:
 - a way for a commit message to make it misbehave rather than simply pass or fail
 - the packaging — `exports`, `main`, the peer range — resolving to something
   other than this package
-- the workflows here, which run holding this repository's token
+- the workflows here, which run holding this repository's token, and for the
+  release and the weekly lockfile update the key of a GitHub App that can write
+  to it
 
 ## What is not
 
@@ -40,5 +42,5 @@ on developers' machines and in their CI. So, in particular:
   preset. Report those upstream
 - a rule that accepts or rejects a commit wrongly. That is a bug: open an issue
 - dependency advisories with no path to exploitation here. Every dependency is a
-  devDependency, installed to run this repository's tests and never by a
+  devDependency, installed to test, audit and release this package and never by a
   consumer. Report them, but they are triaged as maintenance
