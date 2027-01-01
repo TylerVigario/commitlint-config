@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.3](https://github.com/TylerVigario/commitlint-config/compare/v0.4.2...v0.4.3) (2027-01-01)
+
+### Bug Fixes
+
+* Only the merge messages git writes pass unchecked ([#55](https://github.com/TylerVigario/commitlint-config/pull/55))
+* A type list that is not a list gets a message, not a stack trace ([#60](https://github.com/TylerVigario/commitlint-config/pull/60))
+
 ## [0.4.2](https://github.com/TylerVigario/commitlint-config/compare/v0.4.1...v0.4.2) (2026-12-29)
 
 ### Bug Fixes
