@@ -29,11 +29,17 @@ instead.
 ```bash
 git clone https://github.com/TylerVigario/commitlint-config.git
 cd commitlint-config
-npm ci --ignore-scripts
-node --test
+npm run setup
+npm test
 ```
 
-`node --test` runs both suites. `Config behaves` asserts every clause of
+`npm run setup` installs the dependencies, with their install scripts off, and turns on
+two git hooks from [`.github/hooks`](.github/hooks). One holds each commit message to this
+package's own config. The other runs the tests before a push, which takes about half a
+minute. They save a round trip and are not a gate: CI runs the same checks, and
+`--no-verify` skips a hook once.
+
+`npm test` runs both suites. `Config behaves` asserts every clause of
 `index.mjs`'s contract against a config on disk. `Consumer install resolves` packs
 the package, installs the tarball into a scratch project and lints through it,
 because `exports`, `main` and the peer dependency are only reached that way. CI
