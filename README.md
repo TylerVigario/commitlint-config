@@ -93,6 +93,11 @@ removed:
 This accepts `feat`, `fix`, `deploy` and `migrate`, and refuses `docs`. An empty list
 accepts `feat` and `fix` alone.
 
+A type with a hyphen, such as `hot-fix`, needs version 10.4.3 or later of
+`conventional-changelog-conventionalcommits`. With an older one it is refused as
+`type-empty`, even when it is on your list. Check your changelog tool before you add one:
+git-cliff reads it, and cocogitto 7.0.0 does not.
+
 commitlint's own rules work beside it. To cap the header at 72 characters, for example, add
 `"header-max-length": [2, "always", 72]` to `rules`.
 

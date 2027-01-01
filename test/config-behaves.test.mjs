@@ -106,6 +106,17 @@ describe("the starter", () => {
     await accepts("feat: floor intact", extra);
     await rejects("docs: replaced, not extended", extra);
   });
+
+  // The parser preset's to read, not this config's: before 10.4.3 its header
+  // pattern stopped at the hyphen, and a listed `hot-fix` was refused as having no
+  // type at all. package.json's devDependency starts there for this case.
+  it("lets a consumer add a type with a hyphen", async () => {
+    const extra = { "type-enum-any-case": [2, "always", ["hot-fix"]] };
+    await accepts("hot-fix: stop the leak", extra);
+    await accepts("Hot-Fix(api)!: any case, scoped and breaking", extra);
+    await rejects("feat-x: a hyphen does not get past the list", extra);
+    await rejects("hot-fix: not listed");
+  });
 });
 
 describe("specification item 15 — the type is not case-sensitive", () => {
