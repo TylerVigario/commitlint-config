@@ -87,6 +87,8 @@ inside the project's own `node_modules`, where the project's copy is found.
   updates are not held by Dependabot; a version needed sooner is named in
   `min-release-age-exclude` for that one install. No dependency runs an install
   script, and every install here runs with scripts off.
+- **The lockfile moves every week.** The Lockfile workflow proposes one pull request
+  that takes every package as far as its range and the wait allow.
 - **Releases are not made by pull request.** The Release workflow records the
   version and tags it; see the header of
   [`release.yml`](.github/workflows/release.yml).

@@ -1,0 +1,162 @@
+name: Lockfile
+
+# Once a week every package in package-lock.json moves to the newest version its range
+# allows and the week's wait in .npmrc lets through, as one pull request.
+#
+# WHY NOT DEPENDABOT ALONE. For npm its version updates cover the packages
+# package.json names. The ones those bring in stay at the version first resolved,
+# however many fixes have shipped, until a security update names one.
+#
+#   refresh   no credential. Rewrites the lockfile. A package the wait would take back
+#             to an older version stays where it is, since that undoes a security fix.
+#   propose   the App's token, and nothing a dependency supplies. Has GitHub build the
+#             commit, points the branch `lockfile-refresh` at it, and opens the pull
+#             request or brings the open one up to date. It merges like any other.
+#
+# WHY AN APP. Actions may not open pull requests here, and one opened with the
+# workflow's own token would not start its checks. The release's App could, but it is
+# past main's rules, and its key belongs to the release. This one is past nothing.
+#
+# SETUP, once, by the owner -- recorded so it can be rebuilt:
+#   1. A GitHub App owned by @TylerVigario, `commitlint-config-lockfile`. Repository
+#      permissions: Contents read and write, Pull requests read and write, nothing
+#      else. Webhook off.
+#   2. Installed on this repository only.
+#   3. A `lockfile` environment with deployments limited to the branch `main`, holding
+#      LOCKFILE_APP_CLIENT_ID (the Iv23li... Client ID, not the numeric App ID) and
+#      LOCKFILE_APP_PRIVATE_KEY as environment secrets.
+
+on:
+  schedule:
+    # Thursday, three days after Dependabot's Monday, so the two seldom meet. GitHub
+    # disables a public repository's schedules after 60 days without activity;
+    # re-enable this from the Actions tab if that happens.
+    - cron: "23 7 * * 4"
+  workflow_dispatch:
+  # A change to the refresh itself runs it, and proposes nothing.
+  pull_request:
+    paths:
+      - .github/refresh-lockfile.mjs
+      - .github/workflows/lockfile.yml
+
+concurrency:
+  group: lockfile-${{ github.event_name == 'pull_request' && github.ref || 'refresh' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    name: Refresh the lockfile
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      changed: ${{ steps.refresh.outputs.changed }}
+      source: ${{ steps.refresh.outputs.source }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Move every package the wait lets through
+        id: refresh
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/refresh"
+          node .github/refresh-lockfile.mjs "$RUNNER_TEMP/refresh/body.md"
+          cp package-lock.json "$RUNNER_TEMP/refresh/"
+          cat "$RUNNER_TEMP/refresh/body.md" >> "$GITHUB_STEP_SUMMARY"
+          changed=true
+          if git diff --quiet -- package-lock.json; then changed=false; fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          echo "source=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7.0.2
+        if: steps.refresh.outputs.changed == 'true'
+        with:
+          name: refresh
+          path: ${{ runner.temp }}/refresh
+          if-no-files-found: error
+          retention-days: 7
+
+  propose:
+    name: Propose it
+    needs: refresh
+    if: github.event_name != 'pull_request' && needs.refresh.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: lockfile
+    # The App's token does everything here.
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: refresh
+          path: ${{ runner.temp }}/refresh
+
+      - name: Mint a token for the lockfile App
+        id: app-token
+        uses: actions/create-github-app-token@v3.5.0
+        with:
+          client-id: ${{ secrets.LOCKFILE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.LOCKFILE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open the pull request, or bring it up to date
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          SOURCE: ${{ needs.refresh.outputs.source }}
+          BRANCH: lockfile-refresh
+          TITLE: "chore: refresh the lockfile"
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/refresh"
+          api="repos/$GITHUB_REPOSITORY"
+
+          # A commit someone else put on the branch is not this run's to replace. Merges
+          # of main into it, which the "Update branch" button makes, are no one's work.
+          head=$(gh api "$api/git/matching-refs/heads/$BRANCH" \
+            --jq ".[] | select(.ref == \"refs/heads/$BRANCH\") | .object.sha")
+          if [ -n "$head" ]; then
+            others=$(gh api "$api/compare/$SOURCE...$head" | jq --arg title "$TITLE" \
+              '[.commits[] | select((.parents | length) == 1 and .commit.message != $title)] | length')
+            if [ "$others" != 0 ]; then
+              echo "::error::$BRANCH has commits this workflow did not make. Merge or close it, then run this again."
+              exit 1
+            fi
+          fi
+
+          # The git data API: GitHub builds the commit and signs it with its own key
+          # because the request names no author, committer or signature.
+          blob=$(jq -n --rawfile c package-lock.json '{content: ($c | @base64), encoding: "base64"}' \
+            | gh api "$api/git/blobs" --input - --jq .sha)
+          base=$(gh api "$api/git/commits/$SOURCE" --jq .tree.sha)
+          tree=$(jq -n --arg b "$base" --arg s "$blob" \
+            '{base_tree: $b, tree: [{path: "package-lock.json", mode: "100644", type: "blob", sha: $s}]}' \
+            | gh api "$api/git/trees" --input - --jq .sha)
+          read -r oid verified < <(jq -n --arg m "$TITLE" --arg t "$tree" --arg p "$SOURCE" \
+            '{message: $m, tree: $t, parents: [$p]}' \
+            | gh api "$api/git/commits" --input - --jq '"\(.sha) \(.verification.verified)"')
+          [ "$verified" = true ] || { echo "::error::GitHub did not sign the commit $oid"; exit 1; }
+
+          # Moved once, to a finished commit: a branch put back to main first would
+          # close its own pull request.
+          if [ -n "$head" ]; then
+            gh api "$api/git/refs/heads/$BRANCH" --method PATCH -f sha="$oid" -F force=true > /dev/null
+          else
+            gh api "$api/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$oid" > /dev/null
+          fi
+
+          number=$(gh api "$api/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            jq -n --rawfile b body.md '{body: $b}' \
+              | gh api "$api/pulls/$number" --method PATCH --input - --jq '"updated \(.html_url)"'
+          else
+            jq -n --arg t "$TITLE" --arg h "$BRANCH" --rawfile b body.md '{title: $t, head: $h, base: "main", body: $b}' \
+              | gh api "$api/pulls" --input - --jq '"opened \(.html_url)"'
+          fi

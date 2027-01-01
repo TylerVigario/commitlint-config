@@ -6,6 +6,8 @@
 # changes what the tests run against and nothing a consumer installs, so it is a
 # `chore`, which releases nothing. Actions are `ci`, for the same reason.
 #
+# For npm it reaches the packages package.json names. lockfile.yml moves the rest.
+#
 # Grouped for minor and patch only. A major is where the breakage lives, and in a
 # group a bump that is fine is held back by one that is not -- so a major arrives
 # on its own and can be refused on its own.
