@@ -47,4 +47,8 @@ else
          "(gh extension install github/gh-actions-lock)" >&2
 fi
 
+# From a second worktree, git gives a hook variables that name this repository, and a
+# test that makes a scratch one would write here instead.
+# shellcheck disable=SC2046 # one name to a word
+unset $(git rev-parse --local-env-vars)
 exec npm test >&2
