@@ -29,6 +29,7 @@
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
+    "audit-ci": "^8.1.0",
     "conventional-changelog-conventionalcommits": "^10.4.3",
     "git-cliff": "^2.14.2"
   },
