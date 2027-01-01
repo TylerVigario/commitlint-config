@@ -33,11 +33,13 @@ npm run setup
 npm test
 ```
 
+Use the Node version in [`.nvmrc`](.nvmrc), which is what CI runs.
+
 `npm run setup` installs the dependencies, with their install scripts off, and turns on
 two git hooks from [`.github/hooks`](.github/hooks). One holds each commit message to this
-package's own config. The other runs the tests before a push, which takes about half a
-minute. They save a round trip and are not a gate: CI runs the same checks, and
-`--no-verify` skips a hook once.
+package's own config. The other runs the tests and compares the workflows with
+`actions.lock` before a push, which takes about half a minute. They save a round trip and
+are not a gate: CI runs the same checks, and `--no-verify` skips a hook once.
 
 `npm test` runs both suites. `Config behaves` asserts every clause of
 `index.mjs`'s contract against a config on disk. `Consumer install resolves` packs
@@ -72,9 +74,11 @@ inside the project's own `node_modules`, where the project's copy is found.
   `test/config-behaves.test.mjs`; a new clause without one can be rewritten later
   without anything noticing.
 - **A known vulnerability stops every pull request**, whatever its severity and whoever
-  brought it in. `Dependencies audit` names it. Update the package, usually with
-  `npm update`, or set the advisory aside in [`audit-ci.jsonc`](audit-ci.jsonc) with the
-  reason it is not reached here and a date at most three months out.
+  brought it in. `Dependencies audit` names it. Update that package with
+  `npm update <package>`, or set the advisory aside in [`audit-ci.jsonc`](audit-ci.jsonc)
+  with the reason it is not reached here and a date at most three months out. Name the
+  package: a bare `npm update` takes anything younger than the week's wait back to an
+  older version, a security fix included.
 - **Every workflow is recorded in `.github/workflows/actions.lock`**, which holds
   the commit each action resolves to. A workflow added or changed is locked in the
   same commit, with GitHub's `gh actions-lock` extension, and actions are named by

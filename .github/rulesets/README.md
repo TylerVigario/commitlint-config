@@ -81,6 +81,10 @@ Its blast radius is its own permissions — contents read and write, and no work
 scope, so the actor that can write the branch cannot rewrite what runs on it. It is
 listed here and on `version-tag-protection`, and on nothing else.
 
+A second App, `commitlint-config-lockfile`, opens the weekly lockfile pull request and is
+on neither list. What it proposes passes the same checks as anyone's, and a person merges
+it.
+
 **`code_scanning`** — refuses a pull request that introduces a CodeQL error, or a
 security finding of medium or higher. It reads the analysis rather than a job, which is
 why the CodeQL jobs are not among the contexts above. Like a required context, it is
