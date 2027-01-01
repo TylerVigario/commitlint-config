@@ -275,9 +275,28 @@ changes made to ${"b".repeat(40)}.\n`);
     await accepts("Merge branch 'main' into feat-x");
     await accepts("Merge remote-tracking branch 'origin/main' into feat-x");
     await accepts("Merge tag 'v1.0.0'");
+    await accepts("Merge commit '339a2b3f941f205088168d1995fe0ead3309ce53'");
+    await accepts("Merge branches 'a', 'b' and 'c' into feat-x");
+    await accepts("Merge remote-tracking branches 'origin/a' and 'origin/b' into feat-x");
+    await accepts("Merge tags 'v1.0.0' and 'v1.1.0' into feat-x");
+    await accepts("Merge HEAD, branch 'a' of https://example.com/someone/project into feat-x");
+    await accepts("Merge https://example.com/someone/project into feat-x");
+    await accepts("Merge git@example.com:someone/project into feat-x");
+    await accepts("Merge ../project into feat-x");
     await accepts("fixup! add login");
     await accepts("squash! add login");
     await accepts("amend! add login");
+  });
+
+  // Git quotes the name of what it merged. Without the quote it is somebody's
+  // sentence, and as a title it would land where no changelog tool can read it.
+  it("checks a sentence that only starts like a merge", async () => {
+    await rejects("Merge branch handling into the release job");
+    await rejects("Merge branches of the parser into one");
+    await rejects("Merge remote-tracking branch setup into the README");
+    await rejects("Merge tag parsing into cliff.toml");
+    await rejects("Merge commit message checks into one rule");
+    await accepts("refactor: merge commit message checks into one rule");
   });
 });
 

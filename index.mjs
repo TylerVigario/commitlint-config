@@ -50,7 +50,11 @@ const STARTER = [
 // changelog tool can read: git-cliff and cocogitto both skip it, and the changelog
 // goes on listing the feature it removed. Its conventional form is `revert: feat: x`.
 const GIT_ON_A_BRANCH = [
-  /^Merge (branch|branches|remote-tracking branch|tag|commit) /,
+  // The quote is what git adds and a sentence does not: "Merge branch 'dev'" is a
+  // merge, "Merge branch handling into one job" a title to check.
+  /^Merge (HEAD, )?(remote-tracking )?(branch(es)?|tags?|commits?) '/,
+  // `git pull` from an address or a path, naming no branch.
+  /^Merge ([^\s:]+:\/\/|[^\s@]+@[^\s:]+:|\.{0,2}\/)\S/,
   /^(amend|fixup|squash)!/,
   // Git records the full object ID, unlike the forge's one-line PR title.
   /^(Revert|Reapply) ".+"\r?\n\r?\nThis reverts commit ([0-9a-f]{40}|[0-9a-f]{64})[.,]/,
