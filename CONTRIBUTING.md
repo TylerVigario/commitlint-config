@@ -13,9 +13,9 @@ Thanks for the interest. A few things up front:
 The package enforces what the Conventional Commits specification fixes and
 nothing else: `feat` and `fix` as a floor, a type set a consumer may replace,
 types matched in any case. A rule about how a commit *looks* — its case, its
-length, its punctuation — is style, which the specification says nothing about
-and which cocogitto, the other linter in use across these repositories, cannot
-mirror. Proposals of that kind are declined, and the README says why.
+length, its punctuation — is style. The specification says nothing about it, and
+another linter reading the same history may have no rule to match. Proposals of
+that kind are declined, and the README says why.
 
 ## Reporting a bug
 
