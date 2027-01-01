@@ -61,9 +61,13 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request replaces its older run. Every other run, a release's
+# gate included, has a group to itself. In a shared one a newer run cancels the one
+# still waiting, even with cancel-in-progress off, and a commit on main would go
+# without its checks.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   behaves:
