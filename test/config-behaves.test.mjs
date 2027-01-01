@@ -21,6 +21,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, describe, it } from "node:test";
+import { stripVTControlCharacters } from "node:util";
 import assert from "node:assert/strict";
 
 const INDEX = resolve(import.meta.dirname, "..", "index.mjs");
@@ -55,11 +56,11 @@ const lint = (message, rules = {}) => lintWith(join(work, write({ extends: [INDE
 /** Run commitlint over `message` with the config file `cfg`, for its exit code. */
 const lintWith = async (cfg, message) => (await run(cfg, message)).code;
 
-/** The same run, with what it printed. */
+/** The same run, with what it printed. commitlint adds colour on a CI runner; that goes. */
 function run(cfg, message) {
   return new Promise((done) => {
     const p = execFile(process.execPath, [CLI, "--config", cfg], (err, stdout, stderr) =>
-      done({ code: err ? err.code ?? 1 : 0, stdout, stderr }));
+      done({ code: err ? err.code ?? 1 : 0, stdout: stripVTControlCharacters(stdout), stderr }));
     p.stdin.end(message);
   });
 }
