@@ -41,11 +41,12 @@ package's own config. The other runs the tests and compares the workflows with
 `actions.lock` before a push, which takes about half a minute. They save a round trip and
 are not a gate: CI runs the same checks, and `--no-verify` skips a hook once.
 
-`npm test` runs both suites. `Config behaves` asserts every clause of
+`npm test` runs three suites. `Config behaves` asserts every clause of
 `index.mjs`'s contract against a config on disk. `Consumer install resolves` packs
 the package, installs the tarball into a scratch project and lints through it,
 because `exports`, `main` and the peer dependency are only reached that way. CI
-runs both on Linux and on Windows.
+runs both on Linux and on Windows. The third tests the weekly lockfile update, and the
+Lockfile workflow runs it, on Linux only.
 
 ## Trying a change in another project
 

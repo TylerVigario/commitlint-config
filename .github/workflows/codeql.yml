@@ -3,7 +3,7 @@ name: CodeQL
 # Static analysis of the package and of the workflows.
 #
 #   javascript-typescript   index.mjs, which every consumer's commitlint loads
-#                           and runs; the two test suites, which spawn npm and
+#                           and runs; the test suites, which spawn npm and
 #                           the CLI; and refresh-lockfile.mjs, which spawns npm.
 #   actions                 the workflows, which run holding this repository's
 #                           token. The live case is commit-convention.yml, which
