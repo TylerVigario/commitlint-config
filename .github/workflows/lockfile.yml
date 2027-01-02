@@ -38,6 +38,7 @@ on:
     paths:
       - .github/refresh-lockfile.mjs
       - .github/workflows/lockfile.yml
+      - test/refresh-lockfile.test.mjs
 
 concurrency:
   group: lockfile-${{ github.event_name == 'pull_request' && github.ref || 'refresh' }}
@@ -61,6 +62,11 @@ jobs:
       - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
+
+      # Each week too, not only when the script changes: what it relies on is how npm
+      # applies the wait, and a new npm arrives with a new Node.
+      - name: Test the refresh
+        run: node --test test/refresh-lockfile.test.mjs
 
       - name: Move every package the wait lets through
         id: refresh
