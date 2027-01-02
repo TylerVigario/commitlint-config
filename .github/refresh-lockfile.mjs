@@ -59,7 +59,7 @@ function versions(text) {
 
 /** When each version of a package was published, by version. */
 async function published(name) {
-  const url = new URL(name.replace("/", "%2F"), registry);
+  const url = new URL(encodeURIComponent(name), registry);
   const response = await fetch(url, { signal: AbortSignal.timeout(60 * 1000) });
   if (!response.ok) throw new Error(`the registry answered ${response.status} for ${name}`);
   return (await response.json()).time;

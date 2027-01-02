@@ -26,8 +26,8 @@ const PACKAGES = {
   urgent: { "1.0.0": [90], "1.1.0": [2], "1.2.0": [1] },
   // One young version that needs another, both below a package that is old.
   parent: { "1.0.0": [90, { child: "^1.0.0" }] },
-  child: { "1.0.0": [90, { grandchild: "^1.0.0" }], "1.0.1": [3, { grandchild: "^1.0.1" }] },
-  grandchild: { "1.0.0": [90], "1.0.1": [3] },
+  child: { "1.0.0": [90, { "@scope/grandchild": "^1.0.0" }], "1.0.1": [3, { "@scope/grandchild": "^1.0.1" }] },
+  "@scope/grandchild": { "1.0.0": [90], "1.0.1": [3] },
   // Its next version wants the old one of a package that may be locked at a young one.
   backward: { "1.0.0": [90, { urgent: "^1.0.0" }], "1.1.0": [30, { urgent: "1.0.0" }] },
   risky: { "1.0.0": [90], "1.1.0": [30] },
@@ -38,7 +38,7 @@ const ADVISORIES = {
 
 let registry;
 const server = createServer((request, response) => {
-  const name = request.url.slice(1);
+  const name = decodeURIComponent(request.url.slice(1));
   const versions = PACKAGES[name];
   const body = request.url.includes("/security/advisories/bulk") ? ADVISORIES : versions && packument(name, versions);
   request.resume();
@@ -121,10 +121,10 @@ describe("the lockfile refresh", { skip: process.platform === "win32" && "its wo
   it("leaves two young versions where one needs the other", async () => {
     const { code, stderr, versions } = await refresh(
       { settled: "^1.0.0", parent: "^1.0.0" },
-      { settled: "1.0.0", parent: "1.0.0", child: "1.0.1", grandchild: "1.0.1" },
+      { settled: "1.0.0", parent: "1.0.0", child: "1.0.1", "@scope/grandchild": "1.0.1" },
     );
     assert.equal(code, 0, stderr);
-    assert.deepEqual(versions, { settled: "1.1.0", parent: "1.0.0", child: "1.0.1", grandchild: "1.0.1" });
+    assert.deepEqual(versions, { settled: "1.1.0", parent: "1.0.0", child: "1.0.1", "@scope/grandchild": "1.0.1" });
   });
 
   it("leaves a lockfile of nothing but young versions as it is", async () => {
